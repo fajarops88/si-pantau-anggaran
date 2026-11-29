@@ -19,8 +19,8 @@ function turunanDari(email) {
 }
 /** v1.2.5: pejabat dinilai di aplikasi hanya bila atasan langsungnya terdaftar & aktif (evaluasi berhenti di Kabid) */
 function dinilaiDiAplikasi(u) { const a = u && u.Atasan_Email ? Store.user(u.Atasan_Email) : null; return !!(a && a.Aktif !== 'TIDAK'); }
-/** Sub kegiatan dalam tanggung jawab seorang pejabat (PIC dirinya atau turunannya) */
-function skLingkup(email) { const set = [email].concat(turunanDari(email)).map(norm); return S.t.subkeg.filter((s) => set.indexOf(norm(s.PIC_Email)) > -1); }
+/** Sub kegiatan dalam tanggung jawab seorang pejabat (PIC/Verifikator dirinya atau turunannya) — v1.5.0 */
+function skLingkup(email) { const set = [email].concat(turunanDari(email)).map(norm); return S.t.subkeg.filter((s) => set.indexOf(norm(s.PIC_Email)) > -1 || set.indexOf(norm(s.Verifikator_Email)) > -1); }
 function cutSelect(st, name) { return `<select class="in" name="${name || 'cut'}" aria-label="Posisi data">${K.BULAN.map((b, i) => `<option value="${i + 1}" ${num(st.cut) === i + 1 ? 'selected' : ''}>s.d. ${b}</option>`).join('')}</select>`; }
 function selectHtml(name, opts, val, attrs) { return `<select class="in" name="${name}" ${attrs || ''}>${opts.map((o) => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`; }
 
@@ -39,13 +39,16 @@ Pages.add({
     const perBidang = Store.bidangList().filter((b) => !st.bidang || sameBidang(b, st.bidang)).map((b) => ({ b, g: Calc.agg(Calc.subkeg({ bidang: b }), cut) })).filter((x) => x.g.n);
     const warn = list.map((s) => Calc.sk(s, cut)).filter((x) => x.dev < 0).sort((x, y) => x.dev - y.dev).slice(0, 8);
     const telat = kontrak.filter((k) => Calc.kontrakStatus(k) === 'TERLAMBAT').length;
+    const antre = Verif.antrean(), kurang = Can.admin() ? Verif.skKurang() : [];
+    const vfNote = (antre.length ? `<div class="note warn mb no-print">${ic('verified', 'sm')}<div style="flex:1"><b>${antre.length} data menunggu verifikasi Anda</b> · ${esc(Verif.ringkas(antre))}. Data yang belum diverifikasi belum dihitung di dasbor.</div><a class="btn sm pri" href="#/verifikasi">Buka Verifikasi</a></div>` : '') +
+      (kurang.length ? `<div class="note info mb no-print">${ic('users', 'sm')}<div style="flex:1"><b>${kurang.length} Sub Kegiatan belum lengkap PIC/Verifikatornya.</b> Tanpa PIC (Kabid/Ka UPTD) dan Verifikator (Kasi/Kasubag TU), pengajuan tidak punya tujuan verifikasi.</div><a class="btn sm" href="#/perencanaan?f=kurang">Lengkapi</a></div>` : '');
     el.innerHTML = ph({ eyebrow: 'Sistem Monitoring & Pengendalian APBD', title: 'Dashboard Pengendalian & Realisasi Anggaran',
       desc: `Tahun Anggaran ${esc(S.tahun)} · ${esc(S.settings.NAMA_INSTANSI || '')} · Posisi data s.d. ${K.BULAN[cut - 1]} ${esc(S.tahun)}`,
-      acts: `${selectHtml('bidang', optBidang('Semua Bidang (' + Store.bidangList().length + ')'), st.bidang)}${cutSelect(st)}${String(S.settings.PROGRES_PUBLIK || '').toUpperCase() === 'YA' ? `<a class="btn" href="#/progres" title="Halaman progres untuk pimpinan (tanpa login)">${ic('eye', 'sm')}Halaman progres</a>` : ''}<button class="btn pri" data-act="print">${ic('print', 'sm')}Cetak Ringkasan</button>` }) +
+      acts: `${selectHtml('bidang', optBidang('Semua Bidang (' + Store.bidangList().length + ')'), st.bidang)}${cutSelect(st)}${String(S.settings.PROGRES_PUBLIK || '').toUpperCase() === 'YA' ? `<a class="btn" href="#/progres" title="Halaman progres untuk pimpinan (tanpa login)">${ic('eye', 'sm')}Halaman progres</a>` : ''}<button class="btn pri" data-act="print">${ic('print', 'sm')}Cetak Ringkasan</button>` }) + vfNote +
     `<div class="grid g4 mb">
       ${kpi({ l: 'Total Pagu Anggaran (DPA)', i: 'bank', v: rpS(a.pagu), title: rp(a.pagu), s: `${chip(a.n + ' Sub Kegiatan', 'slate')} Nilai kontrak ${rpS(a.nilaiKontrak)}` })}
       ${kpi({ l: 'Realisasi Keuangan', i: 'receipt', v: `${rpS(a.keu)}`, title: rp(a.keu), bar: a.keuPct, barCls: 'gold', tick: a.ren, s: `<b class="c-${a.keuPct - a.ren < -amb ? 'err' : 'ok'}">${pct(a.keuPct)}</b> dari pagu · target ${pct(a.ren, 0)}` })}
-      ${kpi({ l: 'Realisasi Fisik Rata-rata', i: 'trend', v: `${pct(a.fisik)} <small>tertimbang pagu</small>`, bar: a.fisik, tick: a.ren, s: `Rencana ${pct(a.ren)} · Deviasi ${devChip(a.dev, amb)}${a.belumVerif ? ' · ' + chip(a.belumVerif + ' belum verifikasi', 'warn') : ''}` })}
+      ${kpi({ l: 'Realisasi Fisik Rata-rata', i: 'trend', v: `${pct(a.fisik)} <small>tertimbang pagu</small>`, bar: a.fisik, tick: a.ren, s: `Rencana ${pct(a.ren)} · Deviasi ${devChip(a.dev, amb)}${a.belumVerif ? ' · <a href="#/verifikasi" class="no-print">' + chip(a.belumVerif + ' belum verifikasi', 'warn') + '</a>' : ''}` })}
       ${kpi({ l: 'Kesiapan Audit & Dokumen', i: 'checklist', gold: true, v: `${pct(ks.pct)} <small>(${ks.siap}/${ks.n} kontrak lengkap)</small>`, bar: ks.pct, barCls: 'gold', s: telat ? chip(telat + ' kontrak terlambat', 'err', 'warn') : chip('Tidak ada kontrak terlambat', 'ok') })}
     </div>
     <div class="grid g-73 mb">
@@ -58,9 +61,94 @@ Pages.add({
     <div class="card"><div class="card-h"><h3>Sub Kegiatan Realisasi Terendah ${chip('Early Warning', 'err', 'warn')}</h3><div class="acts no-print"><a class="btn sm" href="#/laporan?tab=tabel">${ic('table', 'sm')}Rekap lengkap</a></div><p>Deviasi fisik negatif terhadap rencana s.d. ${K.BULAN[cut - 1]} · ambang toleransi ${amb}%</p></div>
       ${warn.length ? `<div class="tw"><table class="t"><thead><tr><th>Kode</th><th>Sub Kegiatan</th><th>Bidang / PIC</th><th class="n">Pagu (Rp)</th><th class="n">Rencana</th><th class="n">Real. Fisik</th><th class="c">Deviasi</th><th class="n">Real. Keuangan</th></tr></thead><tbody>
       ${warn.map((x) => `<tr class="click ${x.dev <= -amb ? 'flag' : ''}" data-sk="${esc(x.sk.ID_SubKeg)}"><td class="mono">${esc(x.sk.Kode_SubKeg)}</td><td><b>${esc(x.sk.Nama_SubKegiatan)}</b><span class="sub">${esc(x.sk.Nama_Kegiatan)}</span></td><td>${esc(x.sk.Bidang)}<span class="sub">${esc(Store.nama(x.sk.PIC_Email))}</span></td><td class="n">${fmtN(x.pagu)}</td><td class="n">${pct(x.ren)}</td><td class="n">${pct(x.fisik)}</td><td class="c">${devChip(x.dev, amb)}</td><td class="n">${fmtN(x.keu)}<span class="sub">${pct(x.keuPct)}</span></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${ic('check')}<b>Tidak ada deviasi negatif</b><div>Semua sub kegiatan sesuai atau di atas rencana.</div></div>`}
-      <div class="card-f">${ic('info', 'sm')}Fisik = % kumulatif terakhir yang diajukan/terverifikasi; keuangan = jumlah SP2D s.d. bulan posisi.</div></div>`;
+      <div class="card-f">${ic('info', 'sm')}Hanya data yang sudah diverifikasi yang dihitung: fisik = % kumulatif terakhir yang diverifikasi PIC; keuangan = jumlah SP2D yang diverifikasi s.d. bulan posisi.</div></div>`;
     el.onchange = (e) => { if (e.target.name === 'bidang' || e.target.name === 'cut') { st[e.target.name] = e.target.value; App.refresh(); } };
     el.onclick = (e) => { if (e.target.closest('[data-act=print]')) window.print(); const r = e.target.closest('[data-sk]'); if (r) App.go('#/realisasi?sk=' + r.dataset.sk); };
+  }
+});
+
+/* =====================================================================
+   1b. VERIFIKASI (v1.5.0) — Staf → Kasi/Kasubag TU (Verifikator) → Kabid/Ka UPTD (PIC · PPK)
+   ===================================================================== */
+Pages.add({
+  id: 'verifikasi', title: 'Verifikasi', icon: 'verified', nav: true, group: 'Menu Utama', short: 'Verifikasi', after: 'dashboard',
+  badge() { return Verif.antrean().length; },
+  /** Posisi pengguna dalam jenjang (untuk sorotan "Anda") */
+  posisi() {
+    const me = norm(S.me.email);
+    if (Can.admin()) return 'admin';
+    if (Can.role('PROGRAM')) return 'program';
+    if (S.t.subkeg.some((s) => norm(s.PIC_Email) === me)) return 'pic';
+    if (S.t.subkeg.some((s) => norm(s.Verifikator_Email) === me) || Can.role('PEJABAT')) return 'ver';
+    return 'staf';
+  },
+  render(el, q, st) {
+    const me = norm(S.me.email), antre = Verif.antrean(), saya = Verif.pengajuan();
+    const semua = Verif.semua().filter((x) => x.st === 'DIAJUKAN' && !String(x.id || '').startsWith('tmp-') && (Can.role('PROGRAM') || Can.bidangOk((x.sk || {}).Bidang)));
+    const kurang = Can.admin() ? Verif.skKurang() : [];
+    if (q.tab && st._qt !== q.tab) { st.tab = q.tab; st._qt = q.tab; }
+    st.tab = st.tab || (antre.length ? 'antrean' : saya.some((x) => x.st === 'DITOLAK') ? 'saya' : kurang.length ? 'admin' : Can.role('PROGRAM') ? 'semua' : 'antrean');
+    if (st.tab === 'admin' && !Can.admin()) st.tab = 'antrean';
+    st.j = st.j || ''; st.cari = st.cari || ''; st.kurang = st.kurang !== false;
+    const pos = this.posisi(), kembali = saya.filter((x) => x.st === 'DITOLAK').length;
+    const tabs = [['antrean', 'verified', 'Menunggu verifikasi saya', antre.length], ['saya', 'send', 'Pengajuan saya', saya.length], ['semua', 'eye', 'Semua yang menunggu', semua.length], ['riwayat', 'review', 'Riwayat verifikasi saya', 0]]
+      .concat(Can.admin() ? [['admin', 'group', 'PIC & Verifikator', kurang.length]] : []);
+    const J = (k, t, d, cls) => `<li class="${cls || ''} ${pos === k ? 'on' : ''}"><b>${esc(t)}</b><span>${d}</span></li>`;
+    el.innerHTML = ph({ eyebrow: 'Verifikasi Berjenjang', eyebrowIc: 'verified', title: 'Verifikasi Pengajuan',
+      desc: 'Hanya data yang sudah diverifikasi yang dihitung di dasbor, laporan, dan Halaman Progres. Data yang diverifikasi boleh diubah lalu diajukan ulang.' }) +
+      `<ol class="jenjang" data-jenjang>${J('staf', 'Staf', 'Catat SP2D (boleh beberapa rekening), unggah arsip, impor DPA SIPD-RI → diajukan', 'arr')}
+        ${J('ver', 'Kasi / Kasubag TU UPTD · Verifikator', 'Verifikasi SP2D & impor DPA Sub Kegiatan yang menunjuknya; isi paket, kontrak, progres fisik → diajukan ke PIC', 'arr')}
+        ${J('pic', 'Kabid / Ka UPTD · PIC (PPK)', 'Verifikasi paket, kontrak, progres fisik; boleh juga SP2D & impor DPA. Checklist audit, evaluasi triwulan, tindak lanjut pagu')}
+        ${J('program', 'Program', 'Memantau semua kegiatan', 'mon')}</ol>
+      <div class="grid g4 mb">${kpi({ l: 'Menunggu verifikasi saya', i: 'verified', gold: true, v: antre.length, s: antre.length ? esc(Verif.ringkas(antre)) : 'Tidak ada antrean' })}
+        ${kpi({ l: 'Pengajuan saya diproses', i: 'send', v: saya.filter((x) => x.st === 'DIAJUKAN').length, s: saya.filter((x) => x.st === 'DRAF').length + ' draf belum diajukan' })}
+        ${kpi({ l: 'Dikembalikan ke saya', i: 'warn', v: kembali, s: kembali ? chip('Perbaiki lalu ajukan ulang', 'err') : 'Tidak ada' })}
+        ${kpi({ l: 'Semua yang menunggu', i: 'eye', v: semua.length, s: semua.length ? esc(Verif.ringkas(semua)) : 'Semua sudah diverifikasi' })}</div>
+      <div class="card"><div class="tabs">${tabs.map((t) => `<button data-tab="${t[0]}" class="${st.tab === t[0] ? 'on' : ''}">${ic(t[1], 'sm')}${t[2]}${t[3] ? ' ' + chip(t[3], t[0] === 'antrean' ? 'gold' : 'slate') : ''}</button>`).join('')}</div>
+        ${st.tab === 'admin' ? '' : `<div class="filters"><div class="search">${ic('search')}<input class="in" name="cari" placeholder="Cari sub kegiatan, nomor, uraian…" value="${esc(st.cari)}"></div>${selectHtml('j', [['', 'Semua jenis']].concat(Object.keys(Verif.J).map((k) => [k, Verif.J[k].label])), st.j)}</div>`}
+        <div id="vfBody"></div></div>`;
+    const draw = () => { const b = $('#vfBody'); if (!b) return; b.innerHTML = st.tab === 'admin' ? this.admin(st, kurang) : this.tabel(st, st.tab === 'antrean' ? antre : st.tab === 'saya' ? saya : st.tab === 'semua' ? semua : this.riwayat(me)); };
+    draw();
+    el.oninput = debounce((e) => { if (e.target.name === 'cari') { st.cari = e.target.value; draw(); } }, 150);
+    el.onchange = (e) => { if (e.target.name === 'j') { st.j = e.target.value; draw(); } if (e.target.name === 'kurang') { st.kurang = e.target.checked; draw(); } };
+    el.onclick = (e) => {
+      const t = e.target.closest('[data-tab]'); if (t) { st.tab = t.dataset.tab; if (q.tab) history.replaceState(null, '', '#/verifikasi'); App.refresh(); return; }
+      const sk = e.target.closest('[data-atur]'); if (sk) { Pages.formSubkeg(Store.get('subkeg', sk.dataset.atur)); return; }
+    };
+  },
+  riwayat(me) {
+    const out = Verif.semua().filter((x) => (x.st === 'TERVERIFIKASI' || x.st === 'DITOLAK') && norm(x.o.Diverifikasi_Oleh) === me);
+    S.t.versiAnggaran.filter((v) => v.Status !== 'USULAN' && v.Status !== 'DITOLAK' && norm(v.Diverifikasi_Oleh) === me).forEach((v) => out.push(Object.assign(Verif.item('dpa', v), { st: 'TERVERIFIKASI' })));
+    return out.sort((a, b) => String(b.o.Tgl_Verifikasi || '').localeCompare(String(a.o.Tgl_Verifikasi || ''))).slice(0, 150);
+  },
+  tabel(st, list) {
+    const c = norm(st.cari), me = norm(S.me.email);
+    const rows = list.filter((x) => (!st.j || x.j === st.j) && (!c || norm([x.judul, x.sub, (x.sk || {}).Kode_SubKeg, (x.sk || {}).Nama_SubKegiatan, Store.nama(x.oleh)].join(' ')).indexOf(c) > -1));
+    if (st.tab !== 'riwayat') rows.sort((a, b) => String(a.tgl || '').localeCompare(String(b.tgl || '')));
+    const kosong = { antrean: ['Tidak ada yang menunggu verifikasi Anda', 'Pengajuan untuk Sub Kegiatan yang menunjuk Anda sebagai PIC atau Verifikator akan muncul di sini.'], saya: ['Tidak ada pengajuan yang tertunda', 'Draf, pengajuan yang menunggu, dan yang dikembalikan akan muncul di sini.'], semua: ['Semua pengajuan sudah diverifikasi', ''], riwayat: ['Belum ada riwayat verifikasi', 'Data yang Anda verifikasi atau kembalikan akan muncul di sini.'] }[st.tab] || ['Tidak ada data', ''];
+    if (!rows.length) return `<div class="empty">${ic('check')}<b>${esc(kosong[0])}</b><div>${esc(kosong[1])}</div></div>`;
+    return `<div class="tw"><table class="t" data-vf-tabel="${esc(st.tab)}"><thead><tr><th>Jenis</th><th>Sub Kegiatan</th><th style="min-width:240px">Pengajuan</th><th>Diajukan oleh</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((x) => {
+      const cfg = Verif.J[x.j], sk = x.sk || {}, vb = x.st === 'DIAJUKAN' && Verif.boleh(x.j, x.o) && !String(x.id || '').startsWith('tmp-');
+      const aj = (x.j === 'paket' || x.j === 'kontrak') && (x.st === 'DRAF' || x.st === 'DITOLAK') && Can.editKontrak(sk) && (norm(x.oleh) === me || Can.verifPPK(sk));
+      const oleh = x.o.Diverifikasi_Oleh && !/^MIGRASI/.test(x.o.Diverifikasi_Oleh) ? Store.nama(x.o.Diverifikasi_Oleh) : '';
+      const ket = x.st === 'DIAJUKAN' ? 'ke ' + (!x.sk || (!x.sk.PIC_Email && !x.sk.Verifikator_Email) ? 'Admin' : x.j === 'sp2d' || x.j === 'dpa' ? (x.sk.Verifikator_Email ? 'Verifikator/PIC' : 'PIC') : 'PIC') : x.st === 'DITOLAK' ? (oleh ? 'oleh ' + oleh : '') : x.st === 'TERVERIFIKASI' ? (oleh ? 'oleh ' + oleh : '') + (x.o.Tgl_Verifikasi ? ' · ' + String(x.o.Tgl_Verifikasi).slice(0, 10) : '') : 'belum diajukan';
+      const perbaiki = x.st === 'DITOLAK' ? { sp2d: 'Ubah SP2D lalu simpan untuk mengajukan ulang.', progres: 'Ubah progres lalu simpan untuk mengajukan ulang.', dpa: 'Impor ulang PDF SIPD yang sudah diperbaiki.', realisasi: 'Ubah isian lalu ajukan ulang.' }[x.j] || '' : '';
+      return `<tr class="${x.st === 'DITOLAK' ? 'flag' : ''}" data-vf-item="${esc(x.j)}"><td><span class="vf-j">${ic(cfg.icon, 'sm')}${esc(cfg.label)}</span></td>
+        <td style="min-width:190px"><span class="mono c-warn">${esc(sk.Kode_SubKeg || '')}</span><span class="sub">${esc(DpaPilih.pot(sk.Nama_SubKegiatan || '-', 64))}</span></td>
+        <td><a href="${esc(x.go)}"><b>${esc(x.judul || '-')}</b></a><span class="sub">${esc(x.sub || '')}</span>${x.catatan ? `<span class="sub c-err">Catatan: ${esc(x.catatan)}</span>` : ''}${perbaiki ? `<span class="sub">${esc(perbaiki)}</span>` : ''}</td>
+        <td>${esc(Store.nama(x.oleh))}<span class="sub">${esc(String(x.tgl || '').slice(0, 10))}</span></td>
+        <td style="min-width:130px" title="${x.st === 'DIAJUKAN' ? esc('Menunggu ' + Verif.tujuan(x.j, x.sk)) : ''}">${stChip(K.ST_VERIF, x.st)}<span class="sub">${esc(ket)}</span></td>
+        <td class="acts">${vb ? `<button class="btn sm pri" data-vf="ok" data-vf-j="${x.j}" data-vf-id="${esc(x.id)}">${ic('check', 'sm')}Verifikasi</button><button class="btn sm danger" data-vf="no" data-vf-j="${x.j}" data-vf-id="${esc(x.id)}">Kembalikan</button>` : ''}${aj ? `<button class="btn sm gold" data-vf="aj" data-vf-j="${x.j}" data-vf-id="${esc(x.id)}">${ic('send', 'sm')}Ajukan</button>` : ''}<a class="btn sm ghost" href="${esc(x.go)}">Buka</a></td></tr>`; }).join('')}</tbody></table></div>
+      <div class="card-f">${ic('info', 'sm')}${rows.length} data${st.tab === 'riwayat' ? ' (150 terakhir)' : ''}. Verifikasi impor DPA menerapkan rincian & pagu versi usulan; versi sebelumnya diarsipkan.</div>`;
+  },
+  admin(st, kurang) {
+    const list = (st.kurang ? kurang : S.t.subkeg).slice().sort(byKey('Kode_SubKeg'));
+    const saran = (s) => { const v = s.Verifikator_Email ? Store.user(s.Verifikator_Email) : null; const a = v && v.Atasan_Email ? Store.user(v.Atasan_Email) : null; return !s.PIC_Email && a ? 'Saran PIC: ' + a.Nama + ' (atasan Verifikator)' : ''; };
+    return `<div class="card-b" style="padding-bottom:0"><div class="note info">${ic('info', 'sm')}<div>Isi <b>PIC</b> (Kabid/Ka UPTD · PPK) dan <b>Verifikator</b> (Kasi/Kasubag TU UPTD, bawahan langsung PIC) di setiap Sub Kegiatan. Tanpa keduanya, pengajuan hanya bisa diverifikasi Admin. Bila setelah migrasi PIC dan Verifikator masih orang yang sama (atasan PIC lama belum terdaftar), daftarkan Kabid/Ka UPTD-nya lalu atur ulang.</div></div>
+      <label class="check mt-s"><input type="checkbox" name="kurang" ${st.kurang ? 'checked' : ''}> Hanya yang belum lengkap atau PIC = Verifikator (${kurang.length})</label></div>
+      ${list.length ? `<div class="tw mt-s"><table class="t" data-vf-admin><thead><tr><th>Kode</th><th>Sub Kegiatan</th><th>Bidang</th><th>PIC (Kabid/Ka UPTD)</th><th>Verifikator (Kasi/Kasubag TU)</th><th></th></tr></thead><tbody>${list.map((s) => `<tr><td class="mono">${esc(s.Kode_SubKeg)}</td><td style="min-width:220px"><b>${esc(s.Nama_SubKegiatan)}</b>${Verif.chip(s) ? ' ' + Verif.chip(s) : ''}</td><td>${esc(s.Bidang || '-')}</td>
+        <td>${s.PIC_Email ? esc(Store.nama(s.PIC_Email)) : chip('belum diisi', 'warn')}${saran(s) ? `<span class="sub">${esc(saran(s))}</span>` : ''}</td><td>${s.Verifikator_Email ? esc(Store.nama(s.Verifikator_Email)) + (norm(s.Verifikator_Email) === norm(s.PIC_Email) ? ' ' + chip('sama dengan PIC', 'warn') : '') : chip('belum diisi', 'warn')}</td>
+        <td class="acts"><button class="btn sm" data-atur="${esc(s.ID_SubKeg)}">${ic('edit', 'sm')}Atur</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${ic('check')}<b>Semua Sub Kegiatan sudah memiliki PIC dan Verifikator</b><div></div></div>`}`;
   }
 });
 
@@ -138,19 +226,19 @@ Pages.add({
   id: 'perencanaan', title: 'Perencanaan Anggaran', icon: 'wallet', nav: true, group: 'Menu Utama',
   render(el, q, st) {
     if (q.sk && Store.get('subkeg', q.sk)) return this.detail(el, q, st);
-    st.cari = st.cari || ''; st.bidang = st.bidang || ''; st.prog = st.prog || '';
+    st.cari = st.cari || ''; st.bidang = st.bidang || ''; st.prog = st.prog || ''; if (q.f && st._qf !== q.f) { st.fs = q.f; st._qf = q.f; } st.fs = st.fs || '';
     const all = S.t.subkeg, prog = [...new Set(all.map((s) => s.Nama_Program).filter(Boolean))];
     const keg = new Set(all.map((s) => s.Kode_Kegiatan + '|' + s.Nama_Kegiatan));
-    const tot = all.reduce((a, s) => a + num(s.Pagu), 0);
-    const kontrakTot = S.t.kontrak.reduce((a, k) => a + num(k.Nilai_Kontrak), 0);
+    const tot = all.filter((s) => Calc.verif(s)).reduce((a, s) => a + num(s.Pagu), 0), nUsul = all.filter((s) => !Calc.verif(s)).length, nKurang = Verif.skKurang().length;
+    const kontrakTot = S.t.kontrak.filter((k) => Calc.verif(k)).reduce((a, k) => a + num(k.Nilai_Kontrak), 0);
     el.innerHTML = Alur.bar('perencanaan') + ph({ eyebrow: 'Master Data DPA', eyebrowIc: 'verified', title: 'Perencanaan Anggaran (RKA / DPA)', desc: `Master data Program, Kegiatan, dan Sub Kegiatan Tahun Anggaran ${esc(S.tahun)}.`,
-      acts: (Can.editPlan() ? `<button class="btn" data-act="import">${ic('upload', 'sm')}Impor RKA/DPA (SIPD · Excel · PDF)</button>` : '') + `<button class="btn" data-act="xls">${ic('download', 'sm')}Export Excel</button>` + (Can.editPlan() ? `<button class="btn gold" data-act="add">${ic('add', 'sm')}Tambah Sub Kegiatan</button>` : '') }) +
-    `<div class="grid g4 mb">${kpi({ l: 'Total Pagu Induk DPA', i: 'bank', v: rpS(tot), title: rp(tot), s: 'Terkontrak ' + pct(tot ? (kontrakTot / tot) * 100 : 0) })}${kpi({ l: 'Total Program', i: 'tree', v: prog.length, s: 'Program strategis' })}${kpi({ l: 'Total Kegiatan', i: 'task', v: keg.size, s: 'Kegiatan teknis' })}${kpi({ l: 'Total Sub Kegiatan', i: 'checklist', gold: true, v: all.length, s: 'Unit kerja anggaran' })}</div>
-    <div class="card mb"><div class="filters"><div class="search">${ic('search')}<input class="in" name="cari" placeholder="Cari kode, nama kegiatan, indikator…" value="${esc(st.cari)}"></div>${selectHtml('prog', [['', 'Semua Program']].concat(prog.map((p) => [p, p])), st.prog)}${selectHtml('bidang', optBidang(), st.bidang)}</div></div>
-    <div class="card"><div id="tbl"></div><div class="card-f">${ic('info', 'sm')}Rencana fisik kumulatif per triwulan (default 25/50/75/100%) dipakai untuk menghitung deviasi realisasi.</div></div>`;
+      acts: (Can.editPlan() ? `<button class="btn" data-act="import">${ic('upload', 'sm')}Impor RKA/DPA (SIPD · Excel · PDF)</button>` : Can.imporDpa() ? `<button class="btn" data-act="import">${ic('upload', 'sm')}Impor DPA SIPD-RI (PDF)</button>` : '') + `<button class="btn" data-act="xls">${ic('download', 'sm')}Export Excel</button>` + (Can.editPlan() ? `<button class="btn gold" data-act="add">${ic('add', 'sm')}Tambah Sub Kegiatan</button>` : '') }) +
+    `<div class="grid g4 mb">${kpi({ l: 'Total Pagu Induk DPA', i: 'bank', v: rpS(tot), title: rp(tot), s: 'Terkontrak ' + pct(tot ? (kontrakTot / tot) * 100 : 0) + (nUsul ? ' · ' + chip(nUsul + ' usulan belum diverifikasi', 'warn') : '') })}${kpi({ l: 'Total Program', i: 'tree', v: prog.length, s: 'Program strategis' })}${kpi({ l: 'Total Kegiatan', i: 'task', v: keg.size, s: 'Kegiatan teknis' })}${kpi({ l: 'Total Sub Kegiatan', i: 'checklist', gold: true, v: all.length, s: 'Unit kerja anggaran' })}</div>
+    <div class="card mb"><div class="filters"><div class="search">${ic('search')}<input class="in" name="cari" placeholder="Cari kode, nama kegiatan, indikator…" value="${esc(st.cari)}"></div>${selectHtml('prog', [['', 'Semua Program']].concat(prog.map((p) => [p, p])), st.prog)}${selectHtml('bidang', optBidang(), st.bidang)}${selectHtml('fs', [['', 'Semua status'], ['kurang', 'PIC/Verifikator belum lengkap (' + nKurang + ')'], ['usulan', 'Usulan belum diverifikasi (' + nUsul + ')']], st.fs)}</div></div>
+    <div class="card"><div id="tbl"></div><div class="card-f">${ic('info', 'sm')}PIC (Kabid/Ka UPTD) memverifikasi paket, kontrak, dan progres fisik; Verifikator (Kasi/Kasubag TU UPTD) dan PIC memverifikasi SP2D dan impor DPA. Rencana fisik kumulatif per triwulan (default 25/50/75/100%) dipakai untuk menghitung deviasi.</div></div>`;
     const draw = () => {
       const c = norm(st.cari);
-      const rows = all.filter((s) => (!st.bidang || sameBidang(s.Bidang, st.bidang)) && (!st.prog || s.Nama_Program === st.prog) && (!c || norm([s.Kode_SubKeg, s.Nama_SubKegiatan, s.Nama_Kegiatan, s.Nama_Program, s.Indikator].join(' ')).indexOf(c) > -1))
+      const rows = all.filter((s) => (!st.bidang || sameBidang(s.Bidang, st.bidang)) && (!st.prog || s.Nama_Program === st.prog) && (st.fs !== 'kurang' || Verif.kurang(s)) && (st.fs !== 'usulan' || !Calc.verif(s)) && (!c || norm([s.Kode_SubKeg, s.Nama_SubKegiatan, s.Nama_Kegiatan, s.Nama_Program, s.Indikator].join(' ')).indexOf(c) > -1))
         .sort((a, b) => String(a.Kode_SubKeg).localeCompare(String(b.Kode_SubKeg), 'id', { numeric: true }));
       if (!rows.length) { $('#tbl').innerHTML = emptyBox(all.length ? 'Tidak ada yang cocok dengan filter' : 'Belum ada sub kegiatan', all.length ? 'Ubah kata kunci atau filter.' : 'Tambahkan manual atau impor dari DPA.', Can.editPlan() && !all.length ? `<button class="btn gold mt" data-act="add">${ic('add', 'sm')}Tambah Sub Kegiatan</button>` : ''); return; }
       const groups = {}; rows.forEach((s) => { const p = s.Nama_Program || '(Tanpa program)'; const k = (s.Kode_Kegiatan || '') + '|' + (s.Nama_Kegiatan || '(Tanpa kegiatan)'); groups[p] = groups[p] || { kode: s.Kode_Program, keg: {} }; (groups[p].keg[k] = groups[p].keg[k] || []).push(s); });
@@ -162,20 +250,20 @@ Pages.add({
           const [kode, nama] = k.split('|'), sks = g.keg[k];
           body += `<tr class="lv2"><td class="mono">${esc(kode)}</td><td class="nm" colspan="2">${ic('subdir', 'sm')} ${esc(nama)}</td><td class="n">${fmtN(sks.reduce((a, s) => a + num(s.Pagu), 0))}</td><td colspan="3"></td></tr>`;
           sks.forEach((s) => { const nk = S.t.kontrak.filter((x) => x.ID_SubKeg === s.ID_SubKeg).length;
-            body += `<tr class="lv3 ${s._pending ? 'c-mut' : ''}"><td class="mono">${esc(s.Kode_SubKeg)}</td><td class="nm"><a href="#/perencanaan?sk=${esc(s.ID_SubKeg)}"><b>${esc(s.Nama_SubKegiatan)}</b></a>${nk ? ' ' + chip(nk + ' Kontrak', 'gold') : ''}${/SIPD/.test(s.Sumber_Import || '') ? ' ' + chip('SIPD · ' + (s.Jumlah_Rincian || 0) + ' item', 'info') : ''}${isContoh(s.ID_SubKeg) ? ' ' + chip('Contoh', 'slate') : ''}${!s.Bidang || !s.PIC_Email ? ' ' + chip('Lengkapi bidang/PIC', 'warn') : ''}</td><td>${esc(s.Indikator)}<span class="sub c-warn">Target: ${esc(fmtN(s.Target, 2).replace(/,00$/, ''))} ${esc(s.Satuan)}</span></td><td class="n">${fmtN(s.Pagu)}</td><td>${chip(s.Bidang || '-', 'slate')}</td><td>${esc(Store.nama(s.PIC_Email))}<span class="sub">${esc((Store.user(s.PIC_Email) || {}).Jabatan || '')}</span></td>
+            body += `<tr class="lv3 ${s._pending ? 'c-mut' : ''}"><td class="mono">${esc(s.Kode_SubKeg)}</td><td class="nm"><a href="#/perencanaan?sk=${esc(s.ID_SubKeg)}"><b>${esc(s.Nama_SubKegiatan)}</b></a>${nk ? ' ' + chip(nk + ' Kontrak', 'gold') : ''}${/SIPD/.test(s.Sumber_Import || '') ? ' ' + chip('SIPD · ' + (s.Jumlah_Rincian || 0) + ' item', 'info') : ''}${isContoh(s.ID_SubKeg) ? ' ' + chip('Contoh', 'slate') : ''}${Can.editPlan() && (!s.Bidang || Verif.kurang(s)) ? ' ' + chip(s.PIC_Email && norm(s.PIC_Email) === norm(s.Verifikator_Email) ? 'PIC = Verifikator' : 'Lengkapi bidang/PIC/Verifikator', 'warn') : ''}${Verif.chip(s) ? ' ' + Verif.chip(s) : ''}</td><td>${esc(s.Indikator)}<span class="sub c-warn">Target: ${esc(fmtN(s.Target, 2).replace(/,00$/, ''))} ${esc(s.Satuan)}</span></td><td class="n">${fmtN(s.Pagu)}</td><td>${chip(s.Bidang || '-', 'slate')}</td><td>${s.PIC_Email ? esc(Store.nama(s.PIC_Email)) : '<span class="c-mut">PIC belum diisi</span>'}<span class="sub">Verifikator: ${s.Verifikator_Email ? esc(Store.nama(s.Verifikator_Email)) : '—'}</span></td>
               <td class="acts"><a class="btn ghost icon" href="#/perencanaan?sk=${esc(s.ID_SubKeg)}" title="Rincian anggaran belanja">${ic('receipt', 'sm')}</a>${Can.editPlan() ? `<button class="btn ghost icon" data-edit="${esc(s.ID_SubKeg)}" title="Ubah">${ic('edit', 'sm')}</button><button class="btn ghost icon" data-del="${esc(s.ID_SubKeg)}" title="Hapus">${ic('trash', 'sm')}</button>` : `<a class="btn ghost icon" href="#/realisasi?sk=${esc(s.ID_SubKeg)}" title="Realisasi">${ic('trend', 'sm')}</a>`}</td></tr>`; });
         });
       });
-      $('#tbl').innerHTML = `<div class="tw"><table class="t"><thead><tr><th>Kode</th><th>Program / Kegiatan / Sub Kegiatan</th><th>Indikator & Target</th><th class="n">Pagu (Rp)</th><th>Bidang</th><th>Pejabat PIC</th><th></th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="3">Jumlah (${rows.length} sub kegiatan)</td><td class="n">${fmtN(rows.reduce((a, s) => a + num(s.Pagu), 0))}</td><td colspan="3"></td></tr></tfoot></table></div>`;
+      $('#tbl').innerHTML = `<div class="tw"><table class="t"><thead><tr><th>Kode</th><th>Program / Kegiatan / Sub Kegiatan</th><th>Indikator & Target</th><th class="n">Pagu (Rp)</th><th>Bidang</th><th>PIC / Verifikator</th><th></th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="3">Jumlah (${rows.length} sub kegiatan)</td><td class="n">${fmtN(rows.reduce((a, s) => a + num(s.Pagu), 0))}</td><td colspan="3"></td></tr></tfoot></table></div>`;
     };
     draw();
     el.oninput = debounce((e) => { if (e.target.name === 'cari') { st.cari = e.target.value; draw(); } }, 120);
-    el.onchange = (e) => { if (e.target.name === 'bidang' || e.target.name === 'prog') { st[e.target.name] = e.target.value; draw(); } };
+    el.onchange = (e) => { if (e.target.name === 'bidang' || e.target.name === 'prog' || e.target.name === 'fs') { st[e.target.name] = e.target.value; draw(); } };
     el.onclick = async (e) => {
       const t = e.target.closest('[data-act],[data-edit],[data-del]'); if (!t) return;
       if (t.dataset.act === 'add') Pages.formSubkeg();
       if (t.dataset.act === 'import') Pages.importData('subkeg');
-      if (t.dataset.act === 'xls') exportXlsx('DPA_' + S.tahun, [{ name: 'DPA ' + S.tahun, cols: [18, 30, 18, 30, 18, 40, 40, 10, 12, 16, 14, 18, 28, 8, 8, 8, 8], aoa: [['Kode_Program', 'Nama_Program', 'Kode_Kegiatan', 'Nama_Kegiatan', 'Kode_SubKeg', 'Nama_SubKegiatan', 'Indikator', 'Target', 'Satuan', 'Pagu', 'Sumber_Dana', 'Bidang', 'PIC_Email', 'Rencana_TW1', 'Rencana_TW2', 'Rencana_TW3', 'Rencana_TW4']].concat(S.t.subkeg.map((s) => [s.Kode_Program, s.Nama_Program, s.Kode_Kegiatan, s.Nama_Kegiatan, s.Kode_SubKeg, s.Nama_SubKegiatan, s.Indikator, s.Target, s.Satuan, s.Pagu, s.Sumber_Dana, s.Bidang, s.PIC_Email, s.Rencana_TW1, s.Rencana_TW2, s.Rencana_TW3, s.Rencana_TW4])) }]);
+      if (t.dataset.act === 'xls') exportXlsx('DPA_' + S.tahun, [{ name: 'DPA ' + S.tahun, cols: [18, 30, 18, 30, 18, 40, 40, 10, 12, 16, 14, 18, 28, 28, 8, 8, 8, 8, 14], aoa: [['Kode_Program', 'Nama_Program', 'Kode_Kegiatan', 'Nama_Kegiatan', 'Kode_SubKeg', 'Nama_SubKegiatan', 'Indikator', 'Target', 'Satuan', 'Pagu', 'Sumber_Dana', 'Bidang', 'PIC_Email', 'Verifikator_Email', 'Rencana_TW1', 'Rencana_TW2', 'Rencana_TW3', 'Rencana_TW4', 'Status_Verifikasi']].concat(S.t.subkeg.map((s) => [s.Kode_Program, s.Nama_Program, s.Kode_Kegiatan, s.Nama_Kegiatan, s.Kode_SubKeg, s.Nama_SubKegiatan, s.Indikator, s.Target, s.Satuan, s.Pagu, s.Sumber_Dana, s.Bidang, s.PIC_Email, s.Verifikator_Email || '', s.Rencana_TW1, s.Rencana_TW2, s.Rencana_TW3, s.Rencana_TW4, (K.ST_VERIF[Verif.st(s)] || [''])[0]])) }]);
       if (t.dataset.edit) Pages.formSubkeg(Store.get('subkeg', t.dataset.edit));
       if (t.dataset.del) {
         const s = Store.get('subkeg', t.dataset.del);
@@ -190,13 +278,15 @@ Pages.add({
   detail(el, q, st) {
     const s = Store.get('subkeg', q.sk), th = num(s.Tahun) || S.tahun, pic = Store.user(s.PIC_Email) || {};
     const paket = S.t.pengadaan.filter((p) => p.ID_SubKeg === s.ID_SubKeg && p.Status !== 'BATAL'), kontrak = S.t.kontrak.filter((k) => k.ID_SubKeg === s.ID_SubKeg), x = Calc.sk(s);
-    const beda = num(s.Pagu_Sebelum) ? num(s.Pagu) - num(s.Pagu_Sebelum) : 0, bisaPaket = Can.role('ADMIN', 'PEJABAT', 'STAF') && Can.bidangOk(s.Bidang);
+    const beda = num(s.Pagu_Sebelum) ? num(s.Pagu) - num(s.Pagu_Sebelum) : 0, skOk = Calc.verif(s), bisaPaket = Can.editKontrak(s) && skOk, bisaImp = Can.imporDpa() && Can.bidangOk(s.Bidang);
+    const ver = s.Verifikator_Email ? Store.nama(s.Verifikator_Email) : '';
+    const skBanner = skOk ? '' : `<div class="note ${Verif.st(s) === 'DITOLAK' ? 'err' : 'warn'} mb">${ic('warn', 'sm')}<div><b>${Verif.st(s) === 'DITOLAK' ? 'Usulan Sub Kegiatan ini dikembalikan' : 'Sub Kegiatan baru dari usulan impor DPA — menunggu verifikasi ' + esc(Verif.tujuan('dpa', s))}</b>. Belum dihitung di dasbor; paket, kontrak, dan SP2D baru bisa dicatat setelah usulan DPA-nya diverifikasi.${s.Catatan_Verifikasi ? `<div class="mt-s"><b>Catatan:</b> ${esc(s.Catatan_Verifikasi)}</div>` : ''}${Verif.st(s) === 'DITOLAK' && bisaImp ? '<div class="mt-s">Perbaiki dokumen lalu impor ulang PDF SIPD-nya.</div>' : ''}</div></div>`;
     st.mode = st.mode || 'semua';
     Alur.set({ sk: s.ID_SubKeg });
     el.innerHTML = Alur.bar('perencanaan') + `<div class="row mb-s no-print"><a class="btn sm ghost" href="#/perencanaan">${ic('left', 'sm')}Daftar sub kegiatan</a></div>` +
       ph({ eyebrow: 'Rincian Anggaran Belanja Sub Kegiatan' + (s.Jenis_Versi ? ' · ' + K.VERSI[s.Jenis_Versi] + (s.Tgl_Penetapan ? ' (ditetapkan ' + tglP(s.Tgl_Penetapan) + ')' : '') : s.Tahap_Anggaran ? ' · ' + s.Tahap_Anggaran : ''), eyebrowIc: 'wallet', title: s.Nama_SubKegiatan,
-        desc: `<span class="mono">${esc(s.Kode_SubKeg)}</span> · ${esc(s.Bidang || 'bidang belum diisi')} · PIC ${esc(pic.Nama || '—')}${isContoh(s.ID_SubKeg) ? ' · ' + chip('Data contoh', 'slate') : ''}`,
-        acts: `<button class="btn" data-act="xlsRb">${ic('excel', 'sm')}Export rincian</button>${bisaPaket ? `<button class="btn" data-act="paket">${ic('gavel', 'sm')}Buat paket pengadaan</button>` : ''}${Can.editPlan() ? `<button class="btn" data-act="imp">${ic('upload', 'sm')}Impor ulang PDF SIPD</button><button class="btn pri" data-act="ubah">${ic('edit', 'sm')}Ubah</button>` : ''}` }) +
+        desc: `<span class="mono">${esc(s.Kode_SubKeg)}</span> · ${esc(s.Bidang || 'bidang belum diisi')} · PIC ${esc(pic.Nama || '—')} · Verifikator ${esc(ver || '—')}${Verif.chip(s) ? ' ' + Verif.chip(s) : ''}${isContoh(s.ID_SubKeg) ? ' · ' + chip('Data contoh', 'slate') : ''}`,
+        acts: `<button class="btn" data-act="xlsRb">${ic('excel', 'sm')}Export rincian</button>${bisaPaket ? `<button class="btn" data-act="paket">${ic('gavel', 'sm')}Buat paket pengadaan</button>` : ''}${bisaImp ? `<button class="btn" data-act="imp">${ic('upload', 'sm')}Impor ulang PDF SIPD</button>` : ''}${Can.editPlan() ? `<button class="btn pri" data-act="ubah">${ic('edit', 'sm')}Ubah</button>` : ''}` }) + skBanner +
       `<div class="grid g4 mb">${kpi({ l: 'Alokasi ' + th, i: 'bank', v: rpS(s.Pagu), title: rp(s.Pagu), s: num(s.Pagu_Sebelum) ? 'Sebelum perubahan ' + rpS(s.Pagu_Sebelum) + ' (' + (beda >= 0 ? '+' : '−') + rpS(Math.abs(beda)) + ')' : 'Pagu sub kegiatan' })}
         ${kpi({ l: 'Rincian belanja', i: 'receipt', v: (num(s.Jumlah_Rincian) || 0) + ' <small>item</small>', s: /SIPD/.test(s.Sumber_Import || '') ? esc(s.Sumber_Import) : 'Belum diimpor dari SIPD' })}
         ${kpi({ l: 'Paket pengadaan', i: 'gavel', gold: true, v: paket.length + ' <small>paket</small>', s: 'HPS ' + rpS(paket.reduce((a, p) => a + num(p.Nilai_HPS), 0)) })}
@@ -215,7 +305,7 @@ Pages.add({
     let rows = null;
     const draw = () => {
       const box = $('#rbBox'); if (!box) return;
-      if (!rows.length) { box.innerHTML = `<div class="card-b">${emptyBox('Belum ada rincian belanja', 'Impor PDF "Cetak RKA/DPA Rincian Belanja" Sub Kegiatan ini dari SIPD-RI — kode rekening, uraian, koefisien, harga, dan jumlah akan tampil di sini.', Can.editPlan() ? `<button class="btn gold mt" data-act="imp">${ic('upload', 'sm')}Impor PDF SIPD</button>` : '')}</div>`; return; }
+      if (!rows.length) { box.innerHTML = `<div class="card-b">${emptyBox('Belum ada rincian belanja', 'Impor PDF "Cetak RKA/DPA Rincian Belanja" Sub Kegiatan ini dari SIPD-RI — kode rekening, uraian, koefisien, harga, dan jumlah akan tampil di sini.', bisaImp ? `<button class="btn gold mt" data-act="imp">${ic('upload', 'sm')}Impor PDF SIPD</button>` : '')}</div>`; return; }
       const ubah = rows.some((r) => r.Jumlah_Sebelum !== '' && r.Jumlah_Sebelum != null), lv = (k) => String(k || '').split('.').length;
       const tampil = rows.filter((r) => st.mode === 'semua' || (st.mode === 'rek' ? r.Jenis === 'REK' : r.Jenis === 'ITEM'));
       const rp0 = (v) => (v === '' || v == null ? '' : fmtN(v, 2).replace(/,00$/, ''));
@@ -279,10 +369,12 @@ Pages.rekAlurCard = function (s, bisaPaket) {
 };
 /** v1.3.0: riwayat versi penetapan DPA (Murni → Pergeseran → Perubahan) */
 Pages.versiCard = function (s) {
-  const vs = S.t.versiAnggaran.filter((v) => v.ID_SubKeg === s.ID_SubKeg).sort((a, b) => num(b.Urutan) - num(a.Urutan));
+  const ord = (v) => (v.Status === 'USULAN' ? 2 : v.Status === 'DITOLAK' ? 1 : 0);
+  const vs = S.t.versiAnggaran.filter((v) => v.ID_SubKeg === s.ID_SubKeg).sort((a, b) => ord(b) - ord(a) || num(b.Urutan) - num(a.Urutan) || String(b.Tgl_Impor || '').localeCompare(String(a.Tgl_Impor || '')));
+  const nUsul = vs.filter((v) => v.Status === 'USULAN').length;
   if (!vs.length) return `<div class="note info mb">${ic('info', 'sm')}<div>Riwayat versi DPA belum tercatat untuk Sub Kegiatan ini. Versi tercatat mulai impor DPA berikutnya (Pengaturan atau tombol Impor ulang PDF SIPD: pilih Murni, Pergeseran, atau Perubahan).</div></div>`;
-  return `<div class="card mb"><div class="card-h"><h3>${ic('review', 'sm')}Riwayat versi DPA (${vs.length})</h3><p>Setiap penetapan disimpan; rincian versi lama dapat dilihat kembali.</p></div><div class="tw"><table class="t light"><thead><tr><th>#</th><th>Versi</th><th>Tanggal penetapan</th><th>Nomor dokumen</th><th class="n">Pagu</th><th class="n">Pagu sebelum</th><th>Status</th><th>Diimpor</th><th></th></tr></thead><tbody>
-    ${vs.map((v) => `<tr><td>${esc(v.Urutan)}</td><td><b>${esc(K.VERSI[v.Jenis] || v.Jenis)}</b>${v.Catatan ? `<span class="sub">${esc(DpaPilih.pot(v.Catatan, 90))}</span>` : ''}</td><td>${v.Tgl_Penetapan ? tgl(v.Tgl_Penetapan) : '-'}</td><td class="mini">${esc(v.No_Dokumen || '-')}</td><td class="n">${fmtN(v.Pagu)}</td><td class="n mini">${v.Pagu_Sebelum === '' || v.Pagu_Sebelum == null ? '' : fmtN(v.Pagu_Sebelum)}</td><td>${stChip(K.ST_VERSI, v.Status)}</td><td class="mini">${esc(v.Diimpor_Oleh ? Store.nama(v.Diimpor_Oleh) : '-')}<span class="sub">${esc(String(v.Tgl_Impor || '').slice(0, 10))}</span></td><td>${v.Status !== 'AKTIF' ? `<button class="btn sm" data-versi="${esc(v.ID_Versi)}">Lihat rincian</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="card mb"><div class="card-h"><h3>${ic('review', 'sm')}Riwayat versi DPA (${vs.length})${nUsul ? ' ' + chip(nUsul + ' usulan menunggu verifikasi', 'warn') : ''}</h3><p>Setiap penetapan disimpan; rincian versi lama dapat dilihat kembali. Impor DPA oleh Staf/Kasi menjadi <b>usulan</b> sampai diverifikasi ${esc(Verif.tujuan('dpa', s))}.</p></div><div class="tw"><table class="t light"><thead><tr><th>#</th><th>Versi</th><th>Tanggal penetapan</th><th>Nomor dokumen</th><th class="n">Pagu</th><th class="n">Pagu sebelum</th><th>Status</th><th>Diimpor</th><th></th></tr></thead><tbody>
+    ${vs.map((v) => `<tr class="${v.Status === 'USULAN' ? 'flag' : ''}"><td>${v.Status === 'USULAN' || v.Status === 'DITOLAK' ? '—' : esc(v.Urutan)}</td><td><b>${esc(K.VERSI[v.Jenis] || v.Jenis)}</b>${v.Catatan ? `<span class="sub">${esc(DpaPilih.pot(v.Catatan, 90))}</span>` : ''}${v.Catatan_Verifikasi ? `<span class="sub c-err">Catatan verifikator: ${esc(v.Catatan_Verifikasi)}</span>` : ''}${v.Diverifikasi_Oleh && !/^MIGRASI/.test(v.Diverifikasi_Oleh) && v.Status !== 'USULAN' ? `<span class="sub">${v.Status === 'DITOLAK' ? 'Dikembalikan' : 'Diverifikasi'} oleh ${esc(Store.nama(v.Diverifikasi_Oleh))}</span>` : ''}</td><td>${v.Tgl_Penetapan ? tgl(v.Tgl_Penetapan) : '-'}</td><td class="mini">${esc(v.No_Dokumen || '-')}</td><td class="n">${fmtN(v.Pagu)}</td><td class="n mini">${v.Pagu_Sebelum === '' || v.Pagu_Sebelum == null ? '' : fmtN(v.Pagu_Sebelum)}</td><td>${stChip(K.ST_VERSI, v.Status)}</td><td class="mini">${esc(v.Diimpor_Oleh ? Store.nama(v.Diimpor_Oleh) : '-')}<span class="sub">${esc(String(v.Tgl_Impor || '').slice(0, 10))}</span></td><td class="acts">${v.Status !== 'AKTIF' ? `<button class="btn sm" data-versi="${esc(v.ID_Versi)}">Lihat rincian</button>` : ''}${v.Status === 'USULAN' && Verif.boleh('dpa', v) ? `<button class="btn sm pri" data-vf="ok" data-vf-j="dpa" data-vf-id="${esc(v.ID_Versi)}">${ic('check', 'sm')}Verifikasi</button><button class="btn sm danger" data-vf="no" data-vf-j="dpa" data-vf-id="${esc(v.ID_Versi)}">Kembalikan</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
 };
 Pages.lihatVersi = async function (id) {
   const v = Store.get('versiAnggaran', id) || {};
@@ -306,7 +398,8 @@ Pages.formSubkeg = function (s, prefill) {
       <div class="sect">Target & Anggaran</div>
       ${fld({ name: 'Indikator', label: 'Indikator Kinerja', value: s.Indikator, span: 's6', type: 'textarea', rows: 2 })}${fld({ name: 'Target', label: 'Target', value: s.Target, span: 's3', type: 'num' })}${fld({ name: 'Satuan', label: 'Satuan', value: s.Satuan, span: 's3', ph: 'Paket / Unit / Dokumen' })}
       ${fld({ name: 'Pagu', label: 'Pagu Anggaran', value: s.Pagu, span: 's6', type: 'rp', req: true, ro: !!s.ID_Versi, hint: s.ID_Versi ? 'Mengikuti ' + esc(K.VERSI[s.Jenis_Versi] || 'DPA') + ' yang diimpor. Ubah lewat impor DPA Pergeseran/Perubahan.' : '' })}${fld({ name: 'Sumber_Dana', label: 'Sumber Dana', value: s.Sumber_Dana, span: 's6' })}
-      ${fld({ name: 'Bidang', label: 'Bidang Pengampu', value: s.Bidang, span: 's6', type: 'select', opts: optBidang('— pilih —'), req: true })}${fld({ name: 'PIC_Email', label: 'Pejabat PIC (verifikator realisasi)', value: s.PIC_Email, span: 's6', type: 'select', opts: pejabatOpts() })}
+      ${fld({ name: 'Bidang', label: 'Bidang Pengampu', value: s.Bidang, span: 's6', type: 'select', opts: optBidang('— pilih —'), req: true })}${fld({ name: 'PIC_Email', label: 'PIC · PPK (Kabid / Ka UPTD)', value: s.PIC_Email, span: 's6', type: 'select', opts: pejabatOpts(), hint: 'Memverifikasi paket pengadaan, kontrak, dan progres fisik; boleh juga memverifikasi SP2D dan impor DPA.' })}
+      ${fld({ name: 'Verifikator_Email', label: 'Verifikator (Kasi / Kasubag TU UPTD)', value: s.Verifikator_Email, span: 's6', type: 'select', opts: pejabatOpts(), hint: 'Memverifikasi SP2D dan impor DPA; mengisi paket, kontrak, dan progres fisik untuk diverifikasi PIC.' })}<div class="f s6"></div>
       <div class="sect">Informasi DPA / SIPD (opsional)</div>
       ${fld({ name: 'Lokasi', label: 'Lokasi', value: s.Lokasi, span: 's6' })}${fld({ name: 'Waktu_Pelaksanaan', label: 'Waktu pelaksanaan', value: s.Waktu_Pelaksanaan, span: 's6', ph: 'Januari s.d Desember' })}
       ${fld({ name: 'Pagu_Sebelum', label: 'Pagu sebelum perubahan', value: s.Pagu_Sebelum, span: 's6', type: 'rp', hint: 'Diisi bila DPA perubahan (DPPA)' })}${fld({ name: 'Tahap_Anggaran', label: 'Tahap anggaran', value: s.Tahap_Anggaran, span: 's6', ph: 'Penetapan APBD / Perubahan APBD ' + S.tahun })}
@@ -317,11 +410,15 @@ Pages.formSubkeg = function (s, prefill) {
     foot: `<button class="btn" data-x>Batal</button><button class="btn pri" data-save>${ic('save', 'sm')}Simpan</button>` });
   m.el.querySelector('[name=Nama_Program]').setAttribute('list', 'dlProg');
   m.el.querySelector('[name=Nama_Program]').addEventListener('change', (e) => { const p = progs.find((x) => x.split('|')[1] === e.target.value); if (p) m.el.querySelector('[name=Kode_Program]').value = p.split('|')[0]; });
-  m.el.querySelector('[data-save]').onclick = () => {
+  m.el.querySelector('[name=Verifikator_Email]').addEventListener('change', (e) => { const u = Store.user(e.target.value), p = m.el.querySelector('[name=PIC_Email]'); if (u && u.Atasan_Email && !p.value && Store.user(u.Atasan_Email)) p.value = Store.user(u.Atasan_Email).Email; });
+  m.el.querySelector('[data-save]').onclick = async () => {
     const v = validate(m.el, { Nama_Program: req('Nama program'), Nama_Kegiatan: req('Nama kegiatan'), Kode_SubKeg: req('Kode sub kegiatan'), Nama_SubKegiatan: req('Nama sub kegiatan'), Pagu: (x) => (x > 0 ? '' : 'Pagu harus lebih dari 0.'), Bidang: req('Bidang'),
       Rencana_TW4: (x, all) => ([1, 2, 3, 4].some((i) => all['Rencana_TW' + i] < 0 || all['Rencana_TW' + i] > 100) ? 'Rencana 0–100%.' : (all.Rencana_TW1 > all.Rencana_TW2 || all.Rencana_TW2 > all.Rencana_TW3 || all.Rencana_TW3 > all.Rencana_TW4 ? 'Rencana harus naik (kumulatif).' : '')) });
     if (!v) return;
     if (S.t.subkeg.some((x) => x.Kode_SubKeg === v.Kode_SubKeg && x.ID_SubKeg !== s.ID_SubKeg)) { toast('Kode sub kegiatan sudah dipakai.', 'warn'); return; }
+    if (v.PIC_Email && v.Verifikator_Email && norm(v.PIC_Email) === norm(v.Verifikator_Email)) { toast('PIC dan Verifikator harus orang yang berbeda (Kabid/Ka UPTD dan Kasi/Kasubag TU di bawahnya).', 'warn'); return; }
+    const uv = v.Verifikator_Email ? Store.user(v.Verifikator_Email) : null;
+    if (uv && v.PIC_Email && norm(uv.Atasan_Email) !== norm(v.PIC_Email) && !(await confirmBox(`Atasan langsung <b>${esc(uv.Nama)}</b> bukan PIC yang dipilih. Biasanya Verifikator adalah Kasi/Kasubag TU di bawah Kabid/Ka UPTD yang menjadi PIC. Tetap simpan?`, { ok: 'Tetap simpan' }))) return;
     const data = Object.assign({}, v, { Tahun: S.tahun }); if (!baru) data.ID_SubKeg = s.ID_SubKeg;
     m.close();
     mutate('subkeg.simpan', data, { table: 'subkeg', temp: data, okMsg: baru ? 'Sub kegiatan ditambahkan.' : 'Perubahan disimpan.', retry: () => Pages.formSubkeg(baru ? null : s, v) });
@@ -334,32 +431,32 @@ Pages.formSubkeg = function (s, prefill) {
 Pages.add({
   id: 'kontrak', title: 'Kontrak Pengadaan', icon: 'kontrak', nav: true, group: 'Menu Utama', short: 'Kontrak',
   render(el, q, st) {
-    st.cari = st.cari || ''; st.bidang = st.bidang || ''; st.status = q.f || st.status || ''; st.metode = st.metode || ''; st.pg = st.pg || 1;
+    st.cari = st.cari || ''; st.bidang = st.bidang || ''; st.status = q.f || st.status || ''; st.metode = st.metode || ''; st.pg = st.pg || 1; st.vs = st.vs || '';
     /* v1.4.0: saring menurut Sub Kegiatan aktif (alur); ?id= membuka detail kontrak sekali */
     const al = Alur.get(); if (st.alurSk !== al.sk) { st.alurSk = al.sk; st.semua = false; st.pg = 1; }
     const skAlur = al.sk && !st.semua ? Store.get('subkeg', al.sk) : null;
     if (q.id && st.bukaId !== q.id && Store.get('kontrak', q.id)) { st.bukaId = q.id; setTimeout(() => { history.replaceState(null, '', '#/kontrak'); st.bukaId = ''; Pages.detailKontrak(q.id); }, 0); }
-    const all = S.t.kontrak, aktif = all.filter((k) => k.Status === 'AKTIF' || Calc.kontrakStatus(k) === 'TERLAMBAT');
-    const nilai = all.reduce((a, k) => a + num(k.Nilai_Kontrak), 0);
+    const all = S.t.kontrak, sah = all.filter((k) => Calc.verif(k)), nBelum = all.length - sah.length, aktif = sah.filter((k) => k.Status === 'AKTIF' || Calc.kontrakStatus(k) === 'TERLAMBAT');
+    const nilai = sah.reduce((a, k) => a + num(k.Nilai_Kontrak), 0);
     const bayar = (k) => Calc.bayarKontrak(k);
-    const dibayar = all.reduce((a, k) => a + bayar(k), 0);
+    const dibayar = sah.reduce((a, k) => a + bayar(k), 0);
     const amb = num(S.settings.AMBANG_DEVIASI) || 5;
     const kondisi = (k) => { const sk = Store.get('subkeg', k.ID_SubKeg); if (Calc.kontrakStatus(k) === 'TERLAMBAT') return 'Lambat'; if (sk && Calc.sk(sk).dev <= -amb) return 'Kritis'; return 'Normal'; };
     const cnt = { Normal: 0, Kritis: 0, Lambat: 0 }; aktif.forEach((k) => { cnt[kondisi(k)]++; });
-    const ks = Calc.kesiapan(all);
+    const ks = Calc.kesiapan(sah);
     el.innerHTML = Alur.bar('kontrak') + ph({ eyebrow: 'Pengadaan Barang & Jasa · Kontrak Pelaksanaan', title: 'Daftar Kontrak Pengadaan (SPK & Kontrak Kerja)', desc: `Status kontrak penyedia, nilai perjanjian, jangka waktu, dan keterkaitan dengan Sub Kegiatan DPA TA ${esc(S.tahun)}.`,
-      acts: `<button class="btn" data-act="xls">${ic('download', 'sm')}Export Excel</button>` + (Can.role('ADMIN', 'PEJABAT', 'STAF') ? `<button class="btn gold" data-act="add">${ic('add', 'sm')}Tambah Kontrak</button>` : '') }) +
-    `<div class="grid g4 mb">${kpi({ l: 'Total Kontrak Aktif', i: 'kontrak', v: `${aktif.length} <small>Paket</small>`, s: 'Nilai seluruh kontrak ' + rpS(nilai) })}
+      acts: `<button class="btn" data-act="xls">${ic('download', 'sm')}Export Excel</button>` + (Can.role('ADMIN', 'PEJABAT') ? `<button class="btn gold" data-act="add">${ic('add', 'sm')}Tambah Kontrak</button>` : '') }) +
+    `<div class="grid g4 mb">${kpi({ l: 'Total Kontrak Aktif', i: 'kontrak', v: `${aktif.length} <small>Paket</small>`, s: 'Nilai kontrak terverifikasi ' + rpS(nilai) + (nBelum ? ' · ' + chip(nBelum + ' belum diverifikasi', 'warn') : '') })}
       ${kpi({ l: 'Realisasi Pembayaran SP2D', i: 'receipt', v: rpS(dibayar), title: rp(dibayar), bar: nilai ? (dibayar / nilai) * 100 : 0, barCls: 'gold', s: 'Sisa tagihan ' + rpS(nilai - dibayar) })}
       ${kpi({ l: 'Status Kinerja Pelaksanaan', i: 'speed', v: `${cnt.Normal} <small>/ ${aktif.length} on track</small>`, s: `${chip(cnt.Kritis + ' Kritis', 'warn')} ${chip(cnt.Lambat + ' Lambat', 'err')}` })}
       ${kpi({ l: 'Kesiapan Audit Dokumen', i: 'checklist', gold: true, v: pct(ks.pct), bar: ks.pct, s: ks.siap + ' dari ' + ks.n + ' kontrak berkas lengkap' })}</div>
-    <div class="card mb"><div class="filters"><div class="search">${ic('search')}<input class="in" name="cari" placeholder="Cari nomor SPK, penyedia, atau uraian pekerjaan…" value="${esc(st.cari)}"></div>${selectHtml('bidang', optBidang(), st.bidang)}${selectHtml('status', [['', 'Semua Status']].concat(Object.keys(K.ST_KONTRAK).map((k) => [k, K.ST_KONTRAK[k][0]])), st.status)}${selectHtml('metode', [['', 'Semua Metode']].concat(K.METODE.map((m) => [m, m])), st.metode)}</div>
+    <div class="card mb"><div class="filters"><div class="search">${ic('search')}<input class="in" name="cari" placeholder="Cari nomor SPK, penyedia, atau uraian pekerjaan…" value="${esc(st.cari)}"></div>${selectHtml('bidang', optBidang(), st.bidang)}${selectHtml('status', [['', 'Semua Status']].concat(Object.keys(K.ST_KONTRAK).map((k) => [k, K.ST_KONTRAK[k][0]])), st.status)}${selectHtml('metode', [['', 'Semua Metode']].concat(K.METODE.map((m) => [m, m])), st.metode)}${selectHtml('vs', [['', 'Semua verifikasi'], ['TERVERIFIKASI', 'Diverifikasi'], ['DIAJUKAN', 'Menunggu verifikasi'], ['DRAF', 'Draf'], ['DITOLAK', 'Dikembalikan']], st.vs)}</div>
       ${al.sk ? `<div class="row" style="padding:0 14px 12px;gap:8px">${skAlur ? `${chip('Sub Kegiatan aktif: ' + skAlur.Kode_SubKeg, 'gold')}<span class="mini">${esc(DpaPilih.pot(skAlur.Nama_SubKegiatan, 70))}</span><button class="btn sm ghost" data-act="semua">Tampilkan semua kontrak</button>` : `<button class="btn sm ghost" data-act="aktifSaja">Hanya Sub Kegiatan aktif</button>`}</div>` : ''}</div>
     <div class="card" id="tbl"></div>`;
     const draw = () => {
       const c = norm(st.cari);
       const rows = all.filter((k) => { const sk = Store.get('subkeg', k.ID_SubKeg) || {};
-        return (!skAlur || k.ID_SubKeg === skAlur.ID_SubKeg) && (!st.bidang || sameBidang(sk.Bidang, st.bidang)) && (!st.status || Calc.kontrakStatus(k) === st.status) && (!st.metode || k.Metode === st.metode) && (!c || norm([k.No_SPK, k.Penyedia, k.Uraian_Pekerjaan, k.Direktur, sk.Nama_SubKegiatan].join(' ')).indexOf(c) > -1); })
+        return (!skAlur || k.ID_SubKeg === skAlur.ID_SubKeg) && (!st.bidang || sameBidang(sk.Bidang, st.bidang)) && (!st.status || Calc.kontrakStatus(k) === st.status) && (!st.metode || k.Metode === st.metode) && (!st.vs || Verif.st(k) === st.vs) && (!c || norm([k.No_SPK, k.Penyedia, k.Uraian_Pekerjaan, k.Direktur, sk.Nama_SubKegiatan].join(' ')).indexOf(c) > -1); })
         .sort((a, b) => String(b.Tgl_SPK || '').localeCompare(String(a.Tgl_SPK || '')));
       const per = 10, pages = Math.max(1, Math.ceil(rows.length / per)); st.pg = clamp(st.pg, 1, pages);
       const view = rows.slice((st.pg - 1) * per, st.pg * per);
@@ -376,13 +473,13 @@ Pages.add({
           <td style="min-width:130px">${(() => { const fk = Calc.fisikK(k.ID_Kontrak); if (fk.bulan) return `<span class="mini">Fisik kontrak <b>${pct(fk.fisik)}</b></span>${bar(fk.fisik, '', s ? s.ren : null)}<span class="sub">s.d. ${K.BULAN[fk.bulan - 1]}${s ? ' · ' + devChip(fk.fisik - s.ren, amb) : ''}</span>`;
             return s ? `<span class="mini">Fisik SK <b>${pct(s.fisik)}</b></span>${bar(s.fisik, '', s.ren)}<span class="sub">${devChip(s.dev, amb)}</span>` : '-'; })()}</td>
           <td class="c"><a href="#/checklist?k=${esc(k.ID_Kontrak)}" class="chip ${cl.pct >= 99.9 ? 'ok' : cl.pct >= 60 ? 'warn' : 'err'}">${fmtN(cl.pct, 0)}%</a></td>
-          <td class="c">${stChip(K.ST_KONTRAK, st_)}${k._pending ? '<span class="sub">menyimpan…</span>' : ''}</td>
+          <td class="c">${stChip(K.ST_KONTRAK, st_)}${Verif.chip(k) ? '<span class="sub">' + Verif.chip(k) + '</span>' : ''}${k._pending ? '<span class="sub">menyimpan…</span>' : ''}</td>
           <td class="acts"><button class="btn ghost icon" data-view="${esc(k.ID_Kontrak)}" title="Detail">${ic('eye', 'sm')}</button>${Can.editKontrak(sk) ? `<button class="btn ghost icon" data-edit="${esc(k.ID_Kontrak)}" title="Ubah">${ic('edit', 'sm')}</button>` : ''}<a class="btn ghost icon" href="#/arsip?k=${esc(k.ID_Kontrak)}" title="Arsip dokumen">${ic('arsip', 'sm')}</a></td></tr>`; }).join('')}
         </tbody></table></div>${pager(rows.length, st.pg, per)}`;
     };
     draw();
     el.oninput = debounce((e) => { if (e.target.name === 'cari') { st.cari = e.target.value; st.pg = 1; draw(); } }, 120);
-    el.onchange = (e) => { if (['bidang', 'status', 'metode'].indexOf(e.target.name) > -1) { st[e.target.name] = e.target.value; st.pg = 1; if (e.target.name === 'status' && q.f) { history.replaceState(null, '', '#/kontrak'); } draw(); } };
+    el.onchange = (e) => { if (['bidang', 'status', 'metode', 'vs'].indexOf(e.target.name) > -1) { st[e.target.name] = e.target.value; st.pg = 1; if (e.target.name === 'status' && q.f) { history.replaceState(null, '', '#/kontrak'); } draw(); } };
     el.onclick = (e) => {
       const pg = e.target.closest('[data-pg]'); if (pg && !pg.disabled) { st.pg = num(pg.dataset.pg); draw(); return; }
       const t = e.target.closest('[data-act],[data-edit],[data-view]'); if (!t) return;
@@ -390,16 +487,17 @@ Pages.add({
       if (t.dataset.act === 'add') Pages.formKontrak(null, Pages.prefillKontrak());
       if (t.dataset.edit) Pages.formKontrak(Store.get('kontrak', t.dataset.edit));
       if (t.dataset.view) Pages.detailKontrak(t.dataset.view);
-      if (t.dataset.act === 'xls') exportXlsx('Kontrak_' + S.tahun, [{ name: 'Kontrak ' + S.tahun, cols: [22, 16, 12, 40, 30, 24, 16, 18, 12, 12, 12, 10, 10], aoa: [['No_SPK', 'Kode_SubKeg', 'Tgl_SPK', 'Uraian_Pekerjaan', 'Penyedia', 'Direktur', 'NPWP', 'Nilai_Kontrak', 'Metode', 'Tgl_Mulai', 'Tgl_Selesai', 'Status', 'Kelengkapan_%']].concat(all.map((k) => [k.No_SPK, (Store.get('subkeg', k.ID_SubKeg) || {}).Kode_SubKeg, k.Tgl_SPK, k.Uraian_Pekerjaan, k.Penyedia, k.Direktur, k.NPWP, k.Nilai_Kontrak, k.Metode, k.Tgl_Mulai, k.Tgl_Selesai, Calc.kontrakStatus(k), Math.round(Calc.checklist(k.ID_Kontrak).pct)])) }]);
+      if (t.dataset.act === 'xls') exportXlsx('Kontrak_' + S.tahun, [{ name: 'Kontrak ' + S.tahun, cols: [22, 16, 12, 40, 30, 24, 16, 18, 12, 12, 12, 10, 10, 14], aoa: [['No_SPK', 'Kode_SubKeg', 'Tgl_SPK', 'Uraian_Pekerjaan', 'Penyedia', 'Direktur', 'NPWP', 'Nilai_Kontrak', 'Metode', 'Tgl_Mulai', 'Tgl_Selesai', 'Status', 'Kelengkapan_%', 'Verifikasi']].concat(all.map((k) => [k.No_SPK, (Store.get('subkeg', k.ID_SubKeg) || {}).Kode_SubKeg, k.Tgl_SPK, k.Uraian_Pekerjaan, k.Penyedia, k.Direktur, k.NPWP, k.Nilai_Kontrak, k.Metode, k.Tgl_Mulai, k.Tgl_Selesai, Calc.kontrakStatus(k), Math.round(Calc.checklist(k.ID_Kontrak).pct), (K.ST_VERIF[Verif.st(k)] || [''])[0]])) }]);
     };
   }
 });
 Pages.formKontrak = function (k, prefill) {
   const baru = !k; k = Object.assign({ Status: 'AKTIF', Jabatan_Direktur: 'Direktur' }, k || {}, prefill || {});
-  const sks = S.t.subkeg.filter((s) => Can.editKontrak(s) || s.ID_SubKeg === k.ID_SubKeg).sort(byKey('Kode_SubKeg'));
-  if (!sks.length) { toast('Belum ada sub kegiatan di bidang Anda. Tambahkan di Perencanaan Anggaran.', 'warn'); return; }
+  const sks = S.t.subkeg.filter((s) => (Can.editKontrak(s) && Calc.verif(s)) || s.ID_SubKeg === k.ID_SubKeg).sort(byKey('Kode_SubKeg'));
+  if (!sks.length) { toast('Belum ada Sub Kegiatan terverifikasi di bidang Anda. Lihat Perencanaan Anggaran.', 'warn'); return; }
+  const stLama = baru ? '' : Verif.st(k);
   const m = modal({ title: baru ? 'Tambah Kontrak / SPK' : 'Ubah Kontrak ' + (k.No_SPK || ''), icon: 'kontrak', size: 'lg',
-    body: `<form class="fg"><div class="sect">Paket pekerjaan</div>
+    body: `${baru ? '' : Verif.banner('kontrak', k, false)}<div id="kVerifInfo"></div><form class="fg"><div class="sect">Paket pekerjaan</div>
       ${fld({ name: 'ID_SubKeg', label: 'Sub Kegiatan DPA', type: 'select', value: k.ID_SubKeg, req: true, opts: [['', '— pilih sub kegiatan —']].concat(sks.map((s) => [s.ID_SubKeg, skLabel(s)])) })}
       <div class="f" id="kPaket"></div>
       <div class="f"><div class="row"><button type="button" class="btn sm" data-spk>${ic('upload', 'sm')}Isi otomatis dari dokumen SPK (Word/Excel/PDF)</button><input type="file" id="fileSpk" class="hidden" accept=".docx,.xlsx,.xls,.pdf,.txt"><span class="mini">Nomor, tanggal, nilai, penyedia, NPWP ditebak dari teks — periksa sebelum simpan.</span></div></div>
@@ -418,7 +516,17 @@ Pages.formKontrak = function (k, prefill) {
       <div class="sect">Rekening pembayaran</div>
       ${fld({ name: 'Nama_Bank', label: 'Bank', value: k.Nama_Bank, span: 's4' })}${fld({ name: 'No_Rekening', label: 'Nomor Rekening', value: k.No_Rekening, span: 's4' })}${fld({ name: 'Nama_Rekening', label: 'Atas Nama', value: k.Nama_Rekening, span: 's4' })}
       ${fld({ name: 'Catatan', label: 'Catatan', value: k.Catatan, type: 'textarea', rows: 2 })}</form>`,
-    foot: `${!baru && Can.hapusKontrak() ? `<button class="btn danger" data-del style="margin-right:auto">${ic('trash', 'sm')}Hapus</button>` : ''}<button class="btn" data-x>Batal</button><button class="btn pri" data-save>${ic('save', 'sm')}Simpan Kontrak</button>` });
+    foot: `${!baru && Can.hapusKontrak() && (Can.verifPPK(Store.get('subkeg', k.ID_SubKeg)) || !Calc.verif(k)) ? `<button class="btn danger" data-del style="margin-right:auto">${ic('trash', 'sm')}Hapus</button>` : ''}<button class="btn" data-x>Batal</button><button class="btn" data-save="draf">${ic('save', 'sm')}Simpan draf</button><button class="btn pri" data-save="ajukan">${ic('send', 'sm')}<span>Simpan & ajukan ke PIC</span></button>` });
+  /* v1.5.0: PIC/Admin menyimpan langsung terverifikasi; Kasi menyimpan draf atau mengajukan ke PIC */
+  const tombolVerif = () => {
+    const skx = Store.get('subkeg', m.el.querySelector('[name=ID_SubKeg]').value), pic = Can.verifPPK(skx);
+    const bD = m.el.querySelector('[data-save=draf]'), bA = m.el.querySelector('[data-save=ajukan]');
+    bD.classList.toggle('hidden', pic || stLama === 'TERVERIFIKASI' || stLama === 'DIAJUKAN');
+    bA.querySelector('span').textContent = pic ? 'Simpan Kontrak' : stLama === 'TERVERIFIKASI' ? 'Simpan & ajukan ulang ke PIC' : 'Simpan & ajukan ke PIC';
+    m.el.querySelector('#kVerifInfo').innerHTML = !skx ? '' : pic ? `<div class="note ok mb-s">${ic('verified', 'sm')}<div>Anda PIC Sub Kegiatan ini${Can.admin() ? ' (Admin)' : ''}: kontrak tersimpan langsung <b>Diverifikasi</b> dan dihitung di dasbor.</div></div>`
+      : `<div class="note info mb-s">${ic('info', 'sm')}<div>Kontrak diverifikasi <b>${esc(Verif.tujuan('kontrak', skx))}</b> sebelum dihitung di dasbor.${stLama === 'TERVERIFIKASI' ? ' Kontrak ini sudah diverifikasi; perubahan akan diajukan ulang dan tidak dihitung sampai diverifikasi lagi.' : ''}</div></div>`;
+  };
+  tombolVerif();
   /* v1.1: paket pengadaan (Instruksi/HPS/Spesifikasi) yang menjadi dasar kontrak */
   const drawPaket = (idSk) => {
     const box = m.el.querySelector('#kPaket'); const ps = S.t.pengadaan.filter((p) => p.ID_SubKeg === idSk && (p.ID_Paket === k.ID_Paket || (p.Status !== 'BATAL' && (!p.ID_Kontrak || p.ID_Kontrak === k.ID_Kontrak))));
@@ -444,11 +552,12 @@ Pages.formKontrak = function (k, prefill) {
       Object.keys(g).forEach((key) => { const el = f.elements[key]; if (!el || g[key] === '' || g[key] == null) return; if (el.value) return; el.value = key === 'Nilai_Kontrak' ? fmtN(g[key]) : g[key]; el.dispatchEvent(new Event('input', { bubbles: true })); n++; });
       toast(n ? n + ' isian terisi dari ' + fl.name + '. Periksa kembali.' : 'Tidak ada isian yang dikenali dari ' + fl.name + '.', n ? 'ok' : 'warn'); } catch (er) { toast(er.message, 'err'); } }; inp.click(); };
   m.el.addEventListener('change', (e) => {
-    if (e.target.name === 'ID_SubKeg') { drawPaket(e.target.value); drawDpa(e.target.value); }
+    if (e.target.name === 'ID_SubKeg') { drawPaket(e.target.value); drawDpa(e.target.value); tombolVerif(); }
     if (['ID_SubKeg', 'ID_Paket', 'Metode', 'Nilai_Kontrak'].indexOf(e.target.name) > -1) setTimeout(drawAturan, 0);
     if (e.target.name === 'ID_Paket') { infoPaket(); const p = Store.get('pengadaan', e.target.value), f = m.el.querySelector('form'); if (p && baru) { if (!f.Uraian_Pekerjaan.value) f.Uraian_Pekerjaan.value = p.Nama_Paket; if (!f.Metode.value && p.Metode) f.Metode.value = p.Metode; } }
   });
-  m.el.querySelector('[data-save]').onclick = async () => {
+  m.el.querySelectorAll('[data-save]').forEach((btn) => { btn.onclick = () => simpan(btn.dataset.save === 'ajukan'); });
+  const simpan = async (ajukan) => {
     const v = validate(m.el, { ID_SubKeg: req('Sub kegiatan'), No_SPK: req('Nomor SPK'), Tgl_SPK: req('Tanggal SPK'), Uraian_Pekerjaan: req('Uraian'), Nilai_Kontrak: (x) => (x > 0 ? '' : 'Nilai kontrak harus lebih dari 0.'), Tgl_Mulai: req('Tanggal mulai'), Penyedia: req('Penyedia'),
       Tgl_Selesai: (x, a) => (!x ? 'Tanggal selesai wajib diisi.' : a.Tgl_Mulai && x < a.Tgl_Mulai ? 'Tanggal selesai sebelum tanggal mulai.' : ''),
       Tgl_SPMK: (x, a) => (x && a.Tgl_SPK && x < a.Tgl_SPK ? 'Tanggal SPMK tidak boleh sebelum tanggal SPK.' : ''),
@@ -462,10 +571,11 @@ Pages.formKontrak = function (k, prefill) {
     v.ID_Paket = v.ID_Paket || '';
     const pk = v.ID_Paket ? Store.get('pengadaan', v.ID_Paket) : null;
     if (pk && num(pk.Nilai_HPS) > 0 && v.Nilai_Kontrak > num(pk.Nilai_HPS) && !(await confirmBox(`Nilai kontrak <b>${rp(v.Nilai_Kontrak)}</b> melebihi HPS paket <b>${rp(pk.Nilai_HPS)}</b>. Periksa kembali dasar penetapannya. Tetap simpan?`, { ok: 'Tetap simpan' }))) return;
-    const data = Object.assign({}, v, { Tahun: S.tahun }); if (!baru) data.ID_Kontrak = k.ID_Kontrak;
+    const data = Object.assign({}, v, { Tahun: S.tahun, ajukan: !!ajukan }); if (!baru) data.ID_Kontrak = k.ID_Kontrak;
     const paketLama = k.ID_Paket || '';
     m.close();
-    mutate('kontrak.simpan', data, { table: 'kontrak', temp: data, okMsg: baru ? 'Kontrak ditambahkan.' : 'Kontrak diperbarui.', retry: () => Pages.formKontrak(baru ? null : k, v),
+    const temp = Object.assign({}, data); delete temp.ajukan;
+    mutate('kontrak.simpan', data, { table: 'kontrak', temp, retry: () => Pages.formKontrak(baru ? null : k, v),
       onOk: (d) => { const row = d.row || {};
         if (paketLama && paketLama !== row.ID_Paket) { const pl = Store.get('pengadaan', paketLama); if (pl) Store.upsert('pengadaan', Object.assign({}, pl, { ID_Kontrak: '', Status: 'PROSES' })); }
         if (row.ID_Paket) { const pb = Store.get('pengadaan', row.ID_Paket); if (pb) Store.upsert('pengadaan', Object.assign({}, pb, { ID_Kontrak: row.ID_Kontrak, Status: 'SELESAI' })); }
@@ -511,26 +621,27 @@ Pages.detailKontrak = function (id) {
   const docs = S.t.arsip.filter((a) => a.ID_Kontrak === id); const pays = Calc.bayarList(k);
   Alur.pilihKontrak(k);
   const paket = k.ID_Paket ? Store.get('pengadaan', k.ID_Paket) : null, st = Calc.kontrakStatus(k), fk = Calc.fisikK(id), prog = Calc.progresK(id);
-  const bisaProg = Can.inputReal(sk) && k.Status !== 'DRAF', bisaSp = Can.inputReal(sk) && k.Status !== 'DRAF';
+  const bisaProg = Can.progres(sk) && k.Status !== 'DRAF', bisaSp = Can.inputReal(sk) && k.Status !== 'DRAF' && Calc.verif(sk), re = 'kontrak:' + id;
   const real = {}; Calc.realRows(k.ID_SubKeg).forEach((r) => { real[r.Bulan] = r; });
   const bobot = S.t.kontrak.filter((x) => x.ID_SubKeg === k.ID_SubKeg && Calc.bobotK(x)), totB = bobot.reduce((a, x) => a + num(x.Nilai_Kontrak), 0);
   const tahap = [
     ['Tanda tangan SPK', k.Tgl_SPK ? tgl(k.Tgl_SPK) : 'belum', k.Tgl_SPK ? 'ok' : ''],
     ['SPMK', k.Tgl_SPMK ? tgl(k.Tgl_SPMK) : 'belum dicatat', k.Tgl_SPMK ? 'ok' : (k.Status === 'AKTIF' ? 'now' : '')],
-    ['Pelaksanaan', fk.bulan ? `fisik ${pct(fk.fisik)} (${K.BULAN[fk.bulan - 1]})` : 'progres belum dicatat', fk.fisik >= 100 ? 'ok' : (k.Status === 'AKTIF' ? (st === 'TERLAMBAT' ? 'err' : 'now') : '')],
+    ['Pelaksanaan', fk.bulan ? `fisik ${pct(fk.fisik)} (${K.BULAN[fk.bulan - 1]})` + (prog.some((x) => !Calc.verif(x)) ? ' · ada yang menunggu verifikasi' : '') : prog.length ? 'progres menunggu verifikasi PIC' : 'progres belum dicatat', fk.fisik >= 100 ? 'ok' : (k.Status === 'AKTIF' ? (st === 'TERLAMBAT' ? 'err' : 'now') : '')],
     ['BA Pemeriksaan', k.Tgl_BAPHP ? tgl(k.Tgl_BAPHP) : 'belum', k.Tgl_BAPHP ? 'ok' : ''],
     ['BAST', k.Tgl_BAST ? tgl(k.Tgl_BAST) : 'belum', k.Tgl_BAST ? 'ok' : ''],
     ['Selesai', k.Status === 'SELESAI' ? 'selesai' : k.Status === 'PUTUS' ? 'putus kontrak' : st === 'TERLAMBAT' ? 'lewat ' + -Calc.sisaHari(k) + ' hari' : (Calc.sisaHari(k) != null ? 'sisa ' + Calc.sisaHari(k) + ' hari' : '-'), k.Status === 'SELESAI' ? 'ok' : (k.Status === 'PUTUS' || st === 'TERLAMBAT') ? 'err' : '']
   ];
   const m = modal({ title: k.No_SPK, icon: 'kontrak', size: 'lg',
-    body: `<div class="row mb-s">${stChip(K.ST_KONTRAK, st)}${chip('Berkas ' + fmtN(cl.pct, 0) + '%', cl.pct >= 99.9 ? 'ok' : 'warn')}${s ? devChip(s.dev) : ''}${paket ? `<a class="chip info" href="#/pengadaan?id=${esc(paket.ID_Paket)}" data-x>Paket: ${esc(DpaPilih.pot(paket.Nama_Paket, 40))}</a>` : ''}</div>
+    body: `${Verif.banner('kontrak', k, Can.editKontrak(sk), re)}<div class="row mb-s">${stChip(K.ST_KONTRAK, st)}${chip('Berkas ' + fmtN(cl.pct, 0) + '%', cl.pct >= 99.9 ? 'ok' : 'warn')}${s ? devChip(s.dev) : ''}${paket ? `<a class="chip info" href="#/pengadaan?id=${esc(paket.ID_Paket)}" data-x>Paket: ${esc(DpaPilih.pot(paket.Nama_Paket, 40))}</a>` : ''}</div>
       <div class="lbl mb-s">Tahapan pekerjaan</div><ol class="tahapan mb" data-tahapan>${tahap.map((x) => `<li class="${x[2]}"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></li>`).join('')}</ol>
       <div class="grid g2"><dl class="kv"><dt>Sub kegiatan</dt><dd>${esc(skLabel(sk))}</dd><dt>Uraian</dt><dd>${esc(k.Uraian_Pekerjaan)}</dd><dt>Nilai</dt><dd class="num">${rp(k.Nilai_Kontrak)}</dd><dt>Metode</dt><dd>${esc(k.Metode || '-')}</dd><dt>Jangka waktu</dt><dd>${tgl(k.Tgl_Mulai)} – ${tgl(k.Tgl_Selesai)}</dd></dl>
-      <dl class="kv"><dt>Penyedia</dt><dd>${esc(k.Penyedia)}</dd><dt>Penandatangan</dt><dd>${esc(k.Direktur || '-')} (${esc(k.Jabatan_Direktur || '-')})</dd><dt>NPWP</dt><dd>${esc(k.NPWP || '-')}</dd><dt>Rekening</dt><dd>${esc([k.Nama_Bank, k.No_Rekening, k.Nama_Rekening].filter(Boolean).join(' · ') || '-')}</dd><dt>PIC</dt><dd>${esc(Store.nama(sk.PIC_Email))}</dd></dl></div>
+      <dl class="kv"><dt>Penyedia</dt><dd>${esc(k.Penyedia)}</dd><dt>Penandatangan</dt><dd>${esc(k.Direktur || '-')} (${esc(k.Jabatan_Direktur || '-')})</dd><dt>NPWP</dt><dd>${esc(k.NPWP || '-')}</dd><dt>Rekening</dt><dd>${esc([k.Nama_Bank, k.No_Rekening, k.Nama_Rekening].filter(Boolean).join(' · ') || '-')}</dd><dt>PIC · Verifikator</dt><dd>${esc(Store.nama(sk.PIC_Email))} · ${esc(sk.Verifikator_Email ? Store.nama(sk.Verifikator_Email) : '—')}</dd></dl></div>
       ${Aturan.kontrakHtml(k.Nilai_Kontrak, (paket || {}).Jenis_Pengadaan, k.Metode, paket).replace('class="note info"', 'class="note info mt"')}
       <div class="row mt mb-s" style="justify-content:space-between"><div class="lbl" style="margin:0">Progres fisik per bulan${fk.bulan ? ' · terakhir ' + pct(fk.fisik) : ''}</div>${bisaProg ? `<button class="btn sm gold" data-prog>${ic('add', 'sm')}Catat progres</button>` : ''}</div>
-      ${k.Status === 'DRAF' ? `<p class="mini">Kontrak masih Draf. Progres fisik dicatat setelah status kontrak Aktif.</p>` : prog.length ? `<table class="t light" data-progres><thead><tr><th>Bulan</th><th class="n">Fisik kumulatif</th><th>Pekerjaan / kendala</th><th>Status bulan</th><th></th></tr></thead><tbody>${prog.map((p) => { const rb = real[p.Bulan];
-        return `<tr><td>${K.BULAN[p.Bulan - 1]}</td><td class="n"><b>${pct(num(p.Fisik))}</b></td><td class="mini">${esc(p.Uraian || '-')}${p.Kendala ? `<span class="sub c-warn">Kendala: ${esc(p.Kendala)}</span>` : ''}</td><td>${rb ? stChip(K.ST_REAL, rb.Status) : '-'}</td><td class="acts">${bisaProg ? `<button class="btn ghost icon" data-prog="${esc(p.ID)}" title="Ubah">${ic('edit', 'sm')}</button>` : ''}</td></tr>`; }).join('')}</tbody></table>`
+      ${k.Status !== 'DRAF' && !Calc.verif(k) ? `<p class="mini c-warn">Kontrak belum diverifikasi PIC: progres kontrak ini belum ikut menghitung fisik Sub Kegiatan.</p>` : ''}
+      ${k.Status === 'DRAF' ? `<p class="mini">Kontrak masih Draf. Progres fisik dicatat setelah status kontrak Aktif.</p>` : prog.length ? `<table class="t light" data-progres><thead><tr><th>Bulan</th><th class="n">Fisik kumulatif</th><th>Pekerjaan / kendala</th><th>Verifikasi PIC</th><th></th></tr></thead><tbody>${prog.map((p) => { const vs = Verif.st(p), vb = vs === 'DIAJUKAN' && Verif.boleh('progres', p) && !String(p.ID).startsWith('tmp-');
+        return `<tr class="${vs === 'DITOLAK' ? 'flag' : ''}"><td>${K.BULAN[p.Bulan - 1]}</td><td class="n"><b>${pct(num(p.Fisik))}</b></td><td class="mini">${esc(p.Uraian || '-')}${p.Kendala ? `<span class="sub c-warn">Kendala: ${esc(p.Kendala)}</span>` : ''}${p.Catatan_Verifikasi ? `<span class="sub c-err">Catatan PIC: ${esc(p.Catatan_Verifikasi)}</span>` : ''}</td><td>${stChip(K.ST_VERIF, vs)}${vs === 'DIAJUKAN' && p.Diajukan_Oleh ? `<span class="sub">oleh ${esc(Store.nama(p.Diajukan_Oleh))}</span>` : ''}</td><td class="acts">${vb ? `<button class="btn sm pri" data-vf="ok" data-vf-j="progres" data-vf-id="${esc(p.ID)}" data-vf-re="${esc(re)}">${ic('check', 'sm')}Verifikasi</button><button class="btn sm danger" data-vf="no" data-vf-j="progres" data-vf-id="${esc(p.ID)}" data-vf-re="${esc(re)}">Kembalikan</button>` : ''}${bisaProg ? `<button class="btn ghost icon" data-prog="${esc(p.ID)}" title="Ubah">${ic('edit', 'sm')}</button>` : ''}</td></tr>`; }).join('')}</tbody></table>`
         : `<p class="mini">Belum ada catatan progres. Fisik Sub Kegiatan dihitung otomatis dari progres kontrak mulai bulan pertama yang dicatat.</p>`}
       ${bobot.length > 1 && Calc.bobotK(k) ? `<p class="mini">Fisik Sub Kegiatan ditimbang dari ${bobot.length} kontrak; bobot kontrak ini ${pct(num(k.Nilai_Kontrak) / totB * 100)}.</p>` : ''}
       <div class="lbl mt mb-s">Pembayaran tercatat · ${rp(Calc.bayarKontrak(k))}</div>${pays.length ? `<table class="t light"><thead><tr><th>Bulan</th><th>SP2D</th><th class="n">Nilai</th><th>Status</th></tr></thead><tbody>${pays.map((r) => `<tr><td>${K.BULAN[r.bulan - 1]}</td><td class="mono">${esc(r.no || '-')}${r.sp2d ? '' : ' <span class="chip warn">lama</span>'}</td><td class="n">${fmtN(r.nilai)}</td><td>${stChip(K.ST_REAL, r.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="mini">Belum ada SP2D yang dikaitkan ke kontrak ini.</p>'}
@@ -552,13 +663,14 @@ Pages.formProgres = function (k, row) {
   let b0 = row ? row.Bulan : (al.bulan && !pakai.has(al.bulan) ? al.bulan : clamp(Math.max(last + 1, Calc.cutDefault()), 1, 12));
   if (!row && pakai.has(b0)) b0 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find((b) => !pakai.has(b)) || b0;
   const batas = (b) => { let seb = 0, bs = 0, ses = 100, bn = 13; rows.forEach((p) => { if (row && p.ID === row.ID) return; if (p.Bulan < b && p.Bulan > bs) { bs = p.Bulan; seb = num(p.Fisik); } if (p.Bulan > b && p.Bulan < bn) { bn = p.Bulan; ses = num(p.Fisik); } }); return { seb, bs, ses, bn }; };
-  const bisaHapus = row && (Can.verifReal(sk) || norm(row.Diinput_Oleh) === norm(S.me.email));
+  const pic = Can.verifPPK(sk), bisaHapus = row && (pic || (norm(row.Diinput_Oleh) === norm(S.me.email) && !Calc.verif(row)));
   const m = modal({ title: (baru ? 'Catat progres · ' : 'Ubah progres · ') + (k.No_SPK || k.Uraian_Pekerjaan), icon: 'trend',
-    body: `<p class="mini" style="margin:0 0 10px">${esc(k.Uraian_Pekerjaan)} · ${esc(k.Penyedia || '')} · nilai ${rp(k.Nilai_Kontrak)}</p>
+    body: `${row ? Verif.banner('progres', row, false) : ''}<p class="mini" style="margin:0 0 10px">${esc(k.Uraian_Pekerjaan)} · ${esc(k.Penyedia || '')} · nilai ${rp(k.Nilai_Kontrak)}</p>
+      ${pic ? '' : `<div class="note info mb-s">${ic('info', 'sm')}<div>Progres diajukan ke <b>${esc(Verif.tujuan('progres', sk))}</b> dan baru dihitung setelah diverifikasi.${row && Calc.verif(row) ? ' Progres ini sudah diverifikasi; perubahan akan diajukan ulang.' : ''}</div></div>`}
       <form class="fg">${fld({ name: 'Bulan', label: 'Bulan', type: 'select', value: b0, span: 's6', opts: K.BULAN.map((n, i) => [i + 1, n + (pakai.has(i + 1) ? ' (sudah dicatat)' : '')]) })}${fld({ name: 'Fisik', label: 'Fisik kumulatif (%)', type: 'pct', value: row ? row.Fisik : '', span: 's6', req: true })}
       <div class="f" id="pgInfo"></div>
       ${fld({ name: 'Uraian', label: 'Pekerjaan yang dicapai', type: 'textarea', rows: 2, value: row ? row.Uraian : '' })}${fld({ name: 'Kendala', label: 'Kendala (bila ada)', type: 'textarea', rows: 2, value: row ? row.Kendala : '' })}</form>`,
-    foot: (bisaHapus ? `<button class="btn danger" data-del style="margin-right:auto">${ic('trash', 'sm')}Hapus</button>` : '') + `<button class="btn" data-x>Batal</button><button class="btn pri" data-save>${ic('save', 'sm')}Simpan progres</button>` });
+    foot: (bisaHapus ? `<button class="btn danger" data-del style="margin-right:auto">${ic('trash', 'sm')}Hapus</button>` : '') + `<button class="btn" data-x>Batal</button><button class="btn pri" data-save>${ic(pic ? 'save' : 'send', 'sm')}${pic ? 'Simpan progres' : 'Simpan & ajukan ke PIC'}</button>` });
   const f = m.el.querySelector('form');
   const info = () => { const b = num(f.Bulan.value), x = batas(b);
     m.el.querySelector('#pgInfo').innerHTML = `<div class="note info">${ic('info', 'sm')}<div>Isian yang diterima: <b>${pct(x.seb)}</b>${x.bs ? ' (' + K.BULAN[x.bs - 1] + ')' : ''} s.d. <b>${pct(x.ses)}</b>${x.bn < 13 ? ' (' + K.BULAN[x.bn - 1] + ')' : ''}. Rencana fisik Sub Kegiatan ${K.BULAN[b - 1]}: ${pct(Calc.rencana(sk, b))}. Fisik Sub Kegiatan dihitung otomatis dari progres kontrak, ditimbang nilai kontrak.</div></div>`; };
@@ -604,7 +716,8 @@ Pages.formSp2d = function (sk, sp, prefill) {
   const kodeAwal = prefill.kode && (!rek.length || rek.some((r) => r.Kode_Rekening === prefill.kode)) ? prefill.kode : (rek.length === 1 ? rek[0].Kode_Rekening : '');
   let lines = lamaLines.length ? lamaLines.map((l) => ({ kode: l.Kode_Rekening, nilai: num(l.Nilai) })) : [{ kode: kodeAwal, nilai: num(prefill.nilai) || '' }];
   const ktAwal = sp.ID_Kontrak || (prefill.ID_Kontrak && kontrak.some((k) => k.ID_Kontrak === prefill.ID_Kontrak) ? prefill.ID_Kontrak : '');
-  const isPIC = Can.verifReal(sk);
+  const isPIC = Can.verifKeu(sk);
+  if (!Calc.verif(sk)) { toast('Sub Kegiatan ini masih usulan impor DPA yang belum diverifikasi. SP2D dapat dicatat setelah diverifikasi.', 'warn'); return; }
   const m = modal({ title: baru ? 'Catat SP2D' : 'Ubah SP2D ' + sp.No_SP2D, icon: 'receipt', size: 'lg',
     body: `${prefill.dariLama ? `<div class="note info mb-s">${ic('info', 'sm')}<div>Memetakan realisasi lama <b>${K.BULAN[prefill.bulan - 1]}</b> (${rp(prefill.lama)}) ke kode rekening. Setelah disimpan, realisasi keuangan bulan itu dihitung dari SP2D saja; nilai lama tetap tercatat sebagai riwayat.</div></div>` : ''}
       <p class="mini" style="margin:0 0 8px">${esc(skLabel(sk))}${sk.Jenis_Versi ? ' · pagu mengikuti ' + esc(K.VERSI[sk.Jenis_Versi] || sk.Jenis_Versi) : ''}</p>
@@ -616,7 +729,7 @@ Pages.formSp2d = function (sk, sp, prefill) {
       ${rek.length ? '' : `<div class="note warn mb-s">${ic('warn', 'sm')}<div>Rincian DPA Sub Kegiatan ini belum diimpor, jadi pagu per kode rekening tidak dapat dicek. Ketik kode rekening sesuai DPA (contoh 5.1.02.01.001.00024).</div></div>`}
       <div class="tw"><table class="t light" id="spLines"><thead><tr><th style="min-width:280px">Kode rekening</th><th class="n" style="width:190px">Nilai (Rp)</th><th class="n">Sisa pagu setelah SP2D ini</th><th></th></tr></thead><tbody></tbody>
       <tfoot><tr><td><button type="button" class="btn sm" data-add>${ic('add', 'sm')}Tambah rekening</button></td><td class="n"><b id="spTot"></b></td><td colspan="2"></td></tr></tfoot></table></div>
-      <div class="hint mt">${isPIC ? 'Anda PIC Sub Kegiatan ini — SP2D langsung terverifikasi.' : 'SP2D diverifikasi oleh PIC: ' + esc(Store.nama(sk.PIC_Email))}</div>`,
+      ${baru ? '' : Verif.banner('sp2d', sp, false)}<div class="hint mt">${isPIC ? 'Anda ' + (Can.admin() ? 'Admin' : norm(sk.PIC_Email) === norm(S.me.email) ? 'PIC' : 'Verifikator') + ' Sub Kegiatan ini — SP2D langsung terverifikasi.' : 'SP2D diajukan ke ' + esc(Verif.tujuan('sp2d', sk)) + ' dan dihitung setelah diverifikasi.'}</div>`,
     foot: `<button class="btn" data-x>Batal</button><button class="btn pri" data-simpan>${ic('save', 'sm')}${isPIC ? 'Simpan & Verifikasi' : 'Simpan & Ajukan'}</button>` });
   const tb = m.el.querySelector('#spLines tbody');
   const sisaOf = (kode, nilai) => { const p = rek.find((r) => r.Kode_Rekening === kode); if (!p) return null; return num(p.Pagu) - ((real[kode] || 0) - (sudahIni[kode] || 0)) - nilai; };
@@ -664,7 +777,7 @@ Pages.formSp2d = function (sk, sp, prefill) {
     if (lebih) { toast('Rekening ' + lebih.kode + ' melebihi pagu aktif. Periksa nilai atau tunggu penetapan Pergeseran/Perubahan.', 'warn'); return; }
     const data = { ID_SP2D: sp.ID_SP2D || undefined, ID_SubKeg: sk.ID_SubKeg, No_SP2D: v.No_SP2D, Tgl_SP2D: v.Tgl_SP2D, ID_Kontrak: v.ID_Kontrak, Uraian: v.Uraian,
       rincian: isi.map((l) => ({ Kode_Rekening: l.kode, Nilai: num(l.nilai) })) };
-    const r = await mutate('sp2d.simpan', data, { table: 'sp2d', btn: sv, onOk: (d) => terapkanSp2d(d, d.row && d.row.ID_SP2D), okMsg: isPIC ? 'SP2D tersimpan & terverifikasi.' : 'SP2D diajukan ke PIC.' });
+    const r = await mutate('sp2d.simpan', data, { table: 'sp2d', btn: sv, onOk: (d) => terapkanSp2d(d, d.row && d.row.ID_SP2D), okMsg: isPIC ? 'SP2D tersimpan & terverifikasi.' : 'SP2D diajukan ke ' + Verif.tujuan('sp2d', sk) + '.' });
     if (r.success) m.close();
   });
 };
@@ -674,23 +787,20 @@ Pages.hapusSp2d = async function (sp) {
 };
 Pages.verifSp2d = async function (sp, setuju) {
   let catatan = '';
-  if (!setuju) {
-    catatan = await new Promise((res) => { const m = modal({ title: 'Tolak SP2D ' + sp.No_SP2D, size: 'sm', body: fld({ name: 'c', label: 'Alasan penolakan', type: 'textarea', rows: 3, req: true }), foot: '<button class="btn" data-x>Batal</button><button class="btn danger" data-y>Tolak</button>' }); m.el.querySelector('[data-y]').onclick = () => { const v = m.el.querySelector('[name=c]').value.trim(); if (!v) { toast('Isi alasan penolakan.', 'warn'); return; } m.close(); res(v); }; m.el.addEventListener('click', (ev) => { if (ev.target.closest('[data-x]')) res(null); }); });
-    if (catatan == null) return;
-  }
-  mutate('sp2d.verifikasi', { ID_SP2D: sp.ID_SP2D, setuju, catatan }, { table: 'sp2d', onOk: (d) => terapkanSp2d(d, null), okMsg: setuju ? 'SP2D diverifikasi.' : 'SP2D ditolak.' });
+  if (!setuju) { catatan = await Verif.alasan('SP2D ' + sp.No_SP2D); if (catatan == null) return; }
+  mutate('sp2d.verifikasi', { ID_SP2D: sp.ID_SP2D, setuju, catatan }, { table: 'sp2d', onOk: (d) => terapkanSp2d(d, null), okMsg: setuju ? 'SP2D diverifikasi.' : 'SP2D dikembalikan ke pengaju.' });
 };
 /** Daftar SP2D (tabel) — dipakai tab Input (per bulan) & tab SP2D & Rekening */
 function tabelSp2d(list, sk) {
   if (!list.length) return '';
-  const bisa = Can.inputReal(sk), pic = Can.verifReal(sk), me = norm(S.me && S.me.email);
+  const bisa = Can.inputReal(sk), pic = Can.verifKeu(sk), me = norm(S.me && S.me.email);
   return `<div class="tw"><table class="t"><thead><tr><th>Tanggal</th><th>Nomor SP2D</th><th style="min-width:260px">Rincian kode rekening</th><th class="n">Total (Rp)</th><th>Status</th><th>Diinput</th><th></th></tr></thead><tbody>
     ${list.map((s) => { const ln = Calc.sp2dLines(s.ID_SP2D), ubah = bisa && (s.Status !== 'TERVERIFIKASI' || pic), hapus = pic || Can.admin() || (bisa && s.Status !== 'TERVERIFIKASI' && norm(s.Diinput_Oleh) === me);
       return `<tr class="${s.Status === 'DITOLAK' ? 'c-mut' : ''}"><td>${tgl(s.Tgl_SP2D)}</td><td class="mono">${esc(s.No_SP2D)}${s.ID_Kontrak ? `<span class="sub">${esc((Store.get('kontrak', s.ID_Kontrak) || {}).No_SPK || '')}</span>` : ''}</td>
         <td class="mini">${ln.map((l) => `<div><span class="mono">${esc(l.Kode_Rekening)}</span> ${esc(DpaPilih.pot(l.Uraian_Rekening, 48))} · <b>${fmtN(l.Nilai)}</b></div>`).join('')}${s.Uraian ? `<div class="c-mut">${esc(s.Uraian)}</div>` : ''}</td>
         <td class="n"><b>${fmtN(s.Nilai_Total)}</b></td><td>${stChip(K.ST_REAL, s.Status)}${s.Catatan_Verifikasi ? `<span class="sub c-err">${esc(s.Catatan_Verifikasi)}</span>` : ''}${s._pending ? '<span class="sub">menyimpan…</span>' : ''}</td>
         <td>${esc(Store.nama(s.Diinput_Oleh))}</td>
-        <td class="acts">${pic && s.Status === 'DIAJUKAN' ? `<button class="btn sm pri" data-sp-ok="${esc(s.ID_SP2D)}">${ic('check', 'sm')}Setujui</button> <button class="btn sm danger" data-sp-no="${esc(s.ID_SP2D)}">Tolak</button> ` : ''}${ubah ? `<button class="btn ghost icon" data-sp-ed="${esc(s.ID_SP2D)}" title="Ubah">${ic('edit', 'sm')}</button>` : ''}${hapus ? `<button class="btn ghost icon" data-sp-del="${esc(s.ID_SP2D)}" title="Hapus">${ic('trash', 'sm')}</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
+        <td class="acts">${pic && s.Status === 'DIAJUKAN' && !S.me.darurat ? `<button class="btn sm pri" data-sp-ok="${esc(s.ID_SP2D)}">${ic('check', 'sm')}Verifikasi</button> <button class="btn sm danger" data-sp-no="${esc(s.ID_SP2D)}">Kembalikan</button> ` : ''}${ubah ? `<button class="btn ghost icon" data-sp-ed="${esc(s.ID_SP2D)}" title="Ubah">${ic('edit', 'sm')}</button>` : ''}${hapus ? `<button class="btn ghost icon" data-sp-del="${esc(s.ID_SP2D)}" title="Hapus">${ic('trash', 'sm')}</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 /** Klik tombol SP2D di wadah mana pun */
 function klikSp2d(e, sk) {
@@ -704,7 +814,7 @@ function klikSp2d(e, sk) {
 }
 Pages.add({
   id: 'realisasi', title: 'Realisasi Bulanan', icon: 'trend', nav: true, group: 'Menu Utama', short: 'Realisasi',
-  badge() { return S.t.realisasi.filter((r) => r.Status === 'DIAJUKAN' && Can.verifReal(Store.get('subkeg', r.ID_SubKeg))).length + S.t.sp2d.filter((r) => r.Status === 'DIAJUKAN' && Can.verifReal(Store.get('subkeg', r.ID_SubKeg))).length; },
+  badge() { return Verif.antrean().filter((x) => x.j === 'sp2d' || x.j === 'realisasi').length; },
   render(el, q, st) {
     st.tab = q.tab || st.tab || 'input';
     /* v1.4.0: Sub Kegiatan, bulan, dan rekening mengikuti pilihan aktif (alur) */
@@ -771,18 +881,18 @@ Pages.add({
     const auto = Calc.fisikAuto(sk, b), alK = Alur.get().kontrak;
     const fisikVal = auto ? String(auto.nilai).replace('.', ',') : (row ? String(row.Realisasi_Fisik).replace('.', ',') : '');
     body.innerHTML = this.pilihSk(st, bisa, 'input', rows) + `
-      <div class="card mb" style="border-left:4px solid var(--accent)"><div class="card-h"><h3 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase">Ringkasan realisasi berjalan (s.d. ${b > 1 ? K.BULAN[b - 2] : 'awal tahun'})</h3><div class="acts">${chip('PIC: ' + Store.nama(sk.PIC_Email), 'slate', 'person')}</div></div><div class="card-b"><div class="grid g4">
+      <div class="card mb" style="border-left:4px solid var(--accent)"><div class="card-h"><h3 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase">Ringkasan realisasi berjalan (s.d. ${b > 1 ? K.BULAN[b - 2] : 'awal tahun'})</h3><div class="acts">${chip('PIC: ' + Store.nama(sk.PIC_Email), 'slate', 'person')}${sk.Verifikator_Email ? chip('Verifikator: ' + Store.nama(sk.Verifikator_Email), 'slate', 'verified') : ''}</div></div><div class="card-b"><div class="grid g4">
         ${kpi({ l: 'Pagu Sub Kegiatan', v: rp(sk.Pagu), s: esc((sk.Jenis_Versi ? K.VERSI[sk.Jenis_Versi] + ' · ' : '') + (sk.Sumber_Dana || 'DPA')) })}${kpi({ l: 'Nilai Kontrak', v: rp(prev.nilaiKontrak), s: kontrak.length + ' kontrak · sisa ' + rpS(num(sk.Pagu) - prev.nilaiKontrak) })}
         ${kpi({ l: 'Akumulasi Keuangan', v: rp(prev.keu), bar: prev.keuPct, barCls: 'gold', s: pct(prev.keuPct) + ' dari pagu' })}${kpi({ l: 'Akumulasi Fisik', v: pct(prev.fisik), bar: prev.fisik, tick: Calc.rencana(sk, b - 1), s: 'Rencana ' + pct(Calc.rencana(sk, b - 1)) })}</div>
         <div class="note warn mt">${ic('flag', 'sm')}<div>Sasaran rencana ${K.BULAN[b - 1]} ${esc(S.tahun)}: <b>fisik ${pct(ren)}</b> (kumulatif) · keuangan kumulatif <b>${rp((ren / 100) * num(sk.Pagu))}</b></div></div></div></div>
-      <div class="card mb"><div class="card-h"><h3>${ic('receipt', 'sm')}SP2D ${K.BULAN[b - 1]} ${esc(S.tahun)} · ${rp(keuBulan)}</h3><div class="acts">${Can.inputReal(sk) ? `<button class="btn gold" data-sp-baru>${ic('add', 'sm')}Catat SP2D</button>` : ''}</div><p>Realisasi keuangan bulan ini = jumlah SP2D (kecuali yang ditolak). Satu SP2D dapat membayar beberapa kode rekening.</p></div>
+      <div class="card mb"><div class="card-h"><h3>${ic('receipt', 'sm')}SP2D ${K.BULAN[b - 1]} ${esc(S.tahun)} · ${rp(keuBulan)}</h3><div class="acts">${Can.inputReal(sk) && Calc.verif(sk) ? `<button class="btn gold" data-sp-baru>${ic('add', 'sm')}Catat SP2D</button>` : ''}</div><p>Realisasi keuangan bulan ini = jumlah SP2D yang <b>sudah diverifikasi</b> Verifikator/PIC. SP2D yang diajukan tampil di daftar tetapi belum dihitung. Satu SP2D dapat membayar beberapa kode rekening.</p></div>
         ${lamaBelum ? `<div class="note warn" style="margin:0 16px 12px">${ic('warn', 'sm')}<div>Nilai lama <b>${rp(keuBulan)}</b>${row.No_SP2D ? ' (SP2D ' + esc(row.No_SP2D) + ')' : ''} belum dipetakan ke kode rekening. ${Can.inputReal(sk) ? `<button class="btn sm" data-petakan="${b}">Petakan ke SP2D</button>` : ''}</div></div>` : ''}
         ${st.rek ? `<div class="hint" style="margin:0 16px 8px">Menampilkan ${spBulan.length} dari ${spSemua.length} SP2D bulan ini yang memuat rekening <b class="mono">${esc(st.rek)}</b>.</div>` : ''}
         ${spBulan.length ? tabelSp2d(spBulan, sk) : `<div class="card-b"><p class="mini" style="margin:0">${st.rek && spSemua.length ? 'Tidak ada SP2D bulan ini untuk rekening terpilih.' : 'Belum ada SP2D di bulan ini.'}</p></div>`}</div>
       <div class="card mb"><div class="card-h"><h3>${ic('edit', 'sm')}Form Capaian Fisik ${K.BULAN[b - 1]} ${esc(S.tahun)}</h3><div class="acts">${row ? stChip(K.ST_REAL, row.Status) : chip('Belum ada entri', 'slate')}</div>${row && row.Catatan_Verifikasi ? `<p class="c-err">Catatan verifikator: ${esc(row.Catatan_Verifikasi)}</p>` : ''}</div>
         <div class="card-b"><form class="fg" id="fReal">
           <div class="f s6"><label>Realisasi fisik kumulatif s.d. bulan ini <span class="req">*</span>${auto ? ' ' + chip('otomatis dari progres kontrak', 'info') : ''}</label><div class="affix r"><input class="in num" name="Realisasi_Fisik" inputmode="decimal" data-num value="${esc(fisikVal)}" ${boleh && !auto ? '' : 'readonly'} placeholder="${esc(String(prev.fisik).replace('.', ','))}"><span>%</span></div><div class="hint" id="devHint"></div><div class="err-m"></div>
-            ${auto ? `<div class="hint" data-fisik-auto>Dihitung dari ${auto.rincian.length} kontrak, ditimbang nilai kontrak: ${auto.rincian.map((x) => `<b class="mono">${esc(x.k.No_SPK || x.k.ID_Kontrak)}</b> ${pct(x.fisik)} × ${pct(x.bobot, 0)}${Can.inputReal(sk) && x.k.Status !== 'DRAF' ? ` <button type="button" class="btn sm ghost" data-prog-k="${esc(x.k.ID_Kontrak)}">Catat progres</button>` : ''}`).join(' · ')}</div>` : ''}</div>
+            ${auto ? `<div class="hint" data-fisik-auto>Dihitung dari ${auto.rincian.length} kontrak, ditimbang nilai kontrak: ${auto.rincian.map((x) => `<b class="mono">${esc(x.k.No_SPK || x.k.ID_Kontrak)}</b> ${pct(x.fisik)} × ${pct(x.bobot, 0)}${Can.progres(sk) && x.k.Status !== 'DRAF' ? ` <button type="button" class="btn sm ghost" data-prog-k="${esc(x.k.ID_Kontrak)}">Catat progres</button>` : ''}`).join(' · ')}</div>` : ''}</div>
           <div class="f s6"><label>Realisasi keuangan bulan ini (dari SP2D)</label><div class="affix"><span>Rp</span><input class="in num" value="${fmtN(keuBulan)}" readonly tabindex="-1"></div><div class="hint" id="keuHint"></div></div>
           ${fld({ name: 'ID_Kontrak', label: 'Kontrak terkait (opsional)', type: 'select', span: 's6', value: row ? row.ID_Kontrak : (kontrak.some((k) => k.ID_Kontrak === alK) ? alK : kontrak.length === 1 ? kontrak[0].ID_Kontrak : ''), dis: !boleh, opts: [['', '— tanpa kontrak / swakelola —']].concat(kontrak.map((k) => [k.ID_Kontrak, k.No_SPK + ' — ' + k.Penyedia])) })}
           ${fld({ name: 'Uraian', label: 'Uraian hasil pekerjaan fisik', value: row && !/^Dibuat otomatis dari (SP2D|progres kontrak)$/.test(row.Uraian || '') ? row.Uraian : '', type: 'textarea', rows: 3, ro: !boleh, max: 1000 })}
@@ -828,7 +938,7 @@ Pages.add({
     const rekT = st.rek ? rek.filter((r) => r.Kode_Rekening === st.rek) : rek, spT = this.spRek(sp, st.rek).filter((s) => !st.spPer || s.Bulan === st.spPer);
     body.innerHTML = this.pilihSk(st, bisa, 'sp2d', []) + `
       ${tl.length ? `<div class="note err mb">${ic('flag', 'sm')}<div><b>${tl.length} tanda merah</b> — realisasi melebihi pagu aktif. <a href="#/tindaklanjut?sk=${esc(sk.ID_SubKeg)}">Lihat Tindak Lanjut Pagu</a></div></div>` : ''}
-      <div class="card mb"><div class="card-h"><h3>${ic('wallet', 'sm')}Pagu per kode rekening</h3><div class="acts">${sk.Jenis_Versi ? chip(K.VERSI[sk.Jenis_Versi] + (sk.Tgl_Penetapan ? ' · ' + tgl(sk.Tgl_Penetapan) : ''), 'info') : chip('Versi DPA belum tercatat', 'slate')}${Can.inputReal(sk) ? ` <button class="btn gold" data-sp-baru>${ic('add', 'sm')}Catat SP2D</button>` : ''}</div><p>Pagu dari rincian DPA versi aktif; realisasi = SP2D yang tidak ditolak.</p></div>
+      <div class="card mb"><div class="card-h"><h3>${ic('wallet', 'sm')}Pagu per kode rekening</h3><div class="acts">${sk.Jenis_Versi ? chip(K.VERSI[sk.Jenis_Versi] + (sk.Tgl_Penetapan ? ' · ' + tgl(sk.Tgl_Penetapan) : ''), 'info') : chip('Versi DPA belum tercatat', 'slate')}${Can.inputReal(sk) && Calc.verif(sk) ? ` <button class="btn gold" data-sp-baru>${ic('add', 'sm')}Catat SP2D</button>` : ''}</div><p>Pagu dari rincian DPA versi aktif; realisasi = SP2D yang tidak dikembalikan (pagu dicek termasuk SP2D yang masih diajukan).</p></div>
         ${rek.length ? `<div class="tw"><table class="t"><thead><tr><th>Kode rekening</th><th style="min-width:240px">Uraian</th>${adaSeb ? '<th class="n">Pagu sebelum</th>' : ''}<th class="n">Pagu aktif</th><th class="n">Realisasi SP2D</th><th class="n">Sisa</th><th style="min-width:110px">Serapan</th></tr></thead><tbody>
           ${rekT.map((r) => { const v = real[r.Kode_Rekening] || 0, sisa = num(r.Pagu) - v, lebih = sisa < -0.5; return `<tr class="${lebih ? 'flag' : ''}"><td class="mono">${esc(r.Kode_Rekening)}</td><td>${esc(r.Uraian)}${r.Rutin === 'YA' ? ' ' + chip('rutin', 'teal') : ''}</td>${adaSeb ? `<td class="n mini">${r.Pagu_Sebelum === '' || r.Pagu_Sebelum == null ? '' : fmtN(r.Pagu_Sebelum)}</td>` : ''}<td class="n">${fmtN(r.Pagu)}</td><td class="n">${fmtN(v)}</td><td class="n ${lebih ? 'c-err' : ''}">${lebih ? ic('flag', 'sm') + ' ' : ''}${fmtN(sisa)}</td><td>${bar(num(r.Pagu) ? (v / num(r.Pagu)) * 100 : (v ? 100 : 0), lebih ? 'err' : 'gold')}</td></tr>`; }).join('')}
           ${st.rek ? '' : kodeLain.map((k) => `<tr class="flag"><td class="mono">${esc(k)}</td><td class="c-err">Tidak ada di DPA versi aktif</td>${adaSeb ? '<td></td>' : ''}<td class="n">0</td><td class="n">${fmtN(real[k])}</td><td class="n c-err">${fmtN(-real[k])}</td><td></td></tr>`).join('')}
@@ -846,20 +956,22 @@ Pages.add({
     };
   },
   verif(body, st) {
-    const rows = S.t.realisasi.filter((r) => r.Status === 'DIAJUKAN' && Can.verifReal(Store.get('subkeg', r.ID_SubKeg))).sort((a, b) => a.Bulan - b.Bulan);
-    const sps = S.t.sp2d.filter((r) => r.Status === 'DIAJUKAN' && Can.verifReal(Store.get('subkeg', r.ID_SubKeg))).sort((a, b) => String(a.Tgl_SP2D).localeCompare(String(b.Tgl_SP2D)));
+    const q = Verif.antrean(), rows = q.filter((x) => x.j === 'realisasi').map((x) => x.o).sort((a, b) => a.Bulan - b.Bulan);
+    const sps = q.filter((x) => x.j === 'sp2d').map((x) => x.o).sort((a, b) => String(a.Tgl_SP2D).localeCompare(String(b.Tgl_SP2D)));
+    const lain = q.filter((x) => x.j !== 'sp2d' && x.j !== 'realisasi');
     const amb = num(S.settings.AMBANG_DEVIASI) || 5;
-    body.innerHTML = `<div class="card mb"><div class="card-h"><h3>${ic('receipt', 'sm')}SP2D menunggu verifikasi (${sps.length})</h3><p>Periksa nomor, tanggal, dan rincian kode rekening. Hanya PIC sub kegiatan (atau Admin) yang dapat memverifikasi.</p></div>
-      ${sps.length ? `<div class="tw"><table class="t"><thead><tr><th>Sub Kegiatan</th><th>Tanggal</th><th>Nomor</th><th style="min-width:240px">Rincian</th><th class="n">Total (Rp)</th><th>Diajukan</th><th></th></tr></thead><tbody>${sps.map((s) => { const sk = Store.get('subkeg', s.ID_SubKeg) || {}; return `<tr><td style="min-width:200px"><b>${esc(sk.Nama_SubKegiatan)}</b><span class="sub mono">${esc(sk.Kode_SubKeg)}</span></td><td>${tgl(s.Tgl_SP2D)}</td><td class="mono">${esc(s.No_SP2D)}</td><td class="mini">${Calc.sp2dLines(s.ID_SP2D).map((l) => `<div><span class="mono">${esc(l.Kode_Rekening)}</span> · ${fmtN(l.Nilai)}</div>`).join('')}</td><td class="n"><b>${fmtN(s.Nilai_Total)}</b></td><td>${esc(Store.nama(s.Diinput_Oleh))}<span class="sub">${tgl(s.Tgl_Input)}</span></td><td class="acts"><button class="btn sm danger" data-sp-no="${esc(s.ID_SP2D)}">Tolak</button> <button class="btn sm pri" data-sp-ok="${esc(s.ID_SP2D)}">${ic('check', 'sm')}Setujui</button></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="card-b"><p class="mini" style="margin:0">Tidak ada SP2D yang menunggu.</p></div>`}</div>
-      <div class="card"><div class="card-h"><h3>Realisasi fisik menunggu verifikasi Anda</h3><p>Hanya PIC sub kegiatan (atau Admin) yang dapat memverifikasi.</p></div>${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Sub Kegiatan</th><th>Bulan</th><th class="n">Fisik</th><th class="c">Deviasi</th><th class="n">Keuangan (Rp)</th><th>SP2D</th><th>Uraian / Kendala</th><th>Diajukan</th><th></th></tr></thead><tbody>
-      ${rows.map((r) => { const sk = Store.get('subkeg', r.ID_SubKeg) || {}; const d = r.Realisasi_Fisik - Calc.rencana(sk, r.Bulan); return `<tr><td style="min-width:200px"><b>${esc(sk.Nama_SubKegiatan)}</b><span class="sub mono">${esc(sk.Kode_SubKeg)}</span></td><td>${K.BULAN[r.Bulan - 1]}</td><td class="n">${pct(r.Realisasi_Fisik)}</td><td class="c">${devChip(d, amb)}</td><td class="n">${fmtN(r.Realisasi_Keuangan)}</td><td class="mono">${esc(r.No_SP2D || '-')}</td><td style="min-width:220px">${esc(r.Uraian || '-')}${r.Kendala ? `<span class="sub c-warn">Kendala: ${esc(r.Kendala)}</span>` : ''}</td><td>${esc(Store.nama(r.Diinput_Oleh))}<span class="sub">${tgl(r.Tgl_Input)}</span></td><td class="acts"><button class="btn sm danger" data-tolak="${esc(r.ID)}">Tolak</button> <button class="btn sm pri" data-ok="${esc(r.ID)}">${ic('check', 'sm')}Setujui</button></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${ic('check')}<b>Tidak ada pengajuan</b><div>Semua realisasi sudah diverifikasi.</div></div>`}</div>`;
+    body.innerHTML = `${lain.length ? `<div class="note info mb">${ic('verified', 'sm')}<div style="flex:1">Ada ${lain.length} pengajuan lain menunggu Anda (${esc(Verif.ringkas(lain))}).</div><a class="btn sm" href="#/verifikasi">Buka menu Verifikasi</a></div>` : ''}
+      <div class="card mb"><div class="card-h"><h3>${ic('receipt', 'sm')}SP2D menunggu verifikasi (${sps.length})</h3><p>Periksa nomor, tanggal, dan rincian kode rekening. Diverifikasi oleh Verifikator (Kasi/Kasubag TU) atau PIC (Kabid/Ka UPTD) Sub Kegiatan, atau Admin.</p></div>
+      ${sps.length ? `<div class="tw"><table class="t"><thead><tr><th>Sub Kegiatan</th><th>Nomor & tanggal SP2D</th><th style="min-width:200px">Rincian</th><th class="n">Total (Rp)</th><th>Diajukan</th><th></th></tr></thead><tbody>${sps.map((s) => { const sk = Store.get('subkeg', s.ID_SubKeg) || {}; return `<tr><td style="min-width:190px"><b>${esc(sk.Nama_SubKegiatan)}</b><span class="sub mono">${esc(sk.Kode_SubKeg)}</span></td><td class="mono" style="max-width:210px;overflow-wrap:anywhere">${esc(s.No_SP2D)}<span class="sub">${tgl(s.Tgl_SP2D)}</span></td><td class="mini">${Calc.sp2dLines(s.ID_SP2D).map((l) => `<div><span class="mono">${esc(l.Kode_Rekening)}</span> · ${fmtN(l.Nilai)}</div>`).join('')}</td><td class="n"><b>${fmtN(s.Nilai_Total)}</b></td><td>${esc(Store.nama(s.Diinput_Oleh))}<span class="sub">${tgl(s.Tgl_Input)}</span></td><td class="acts"><button class="btn sm danger" data-sp-no="${esc(s.ID_SP2D)}">Kembalikan</button> <button class="btn sm pri" data-sp-ok="${esc(s.ID_SP2D)}">${ic('check', 'sm')}Verifikasi</button></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="card-b"><p class="mini" style="margin:0">Tidak ada SP2D yang menunggu.</p></div>`}</div>
+      <div class="card"><div class="card-h"><h3>Realisasi fisik menunggu verifikasi Anda</h3><p>Isian fisik manual (Sub Kegiatan tanpa progres kontrak) diverifikasi PIC Sub Kegiatan (Kabid/Ka UPTD) atau Admin.</p></div>${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Sub Kegiatan</th><th>Bulan</th><th class="n">Fisik</th><th class="c">Deviasi</th><th class="n">Keuangan (Rp)</th><th>SP2D</th><th>Uraian / Kendala</th><th>Diajukan</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => { const sk = Store.get('subkeg', r.ID_SubKeg) || {}; const d = r.Realisasi_Fisik - Calc.rencana(sk, r.Bulan); return `<tr><td style="min-width:200px"><b>${esc(sk.Nama_SubKegiatan)}</b><span class="sub mono">${esc(sk.Kode_SubKeg)}</span></td><td>${K.BULAN[r.Bulan - 1]}</td><td class="n">${pct(r.Realisasi_Fisik)}</td><td class="c">${devChip(d, amb)}</td><td class="n">${fmtN(r.Realisasi_Keuangan)}</td><td class="mono">${esc(r.No_SP2D || '-')}</td><td style="min-width:220px">${esc(r.Uraian || '-')}${r.Kendala ? `<span class="sub c-warn">Kendala: ${esc(r.Kendala)}</span>` : ''}</td><td>${esc(Store.nama(r.Diinput_Oleh))}<span class="sub">${tgl(r.Tgl_Input)}</span></td><td class="acts"><button class="btn sm danger" data-tolak="${esc(r.ID)}">Kembalikan</button> <button class="btn sm pri" data-ok="${esc(r.ID)}">${ic('check', 'sm')}Verifikasi</button></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${ic('check')}<b>Tidak ada pengajuan</b><div>Semua realisasi sudah diverifikasi.</div></div>`}</div>`;
     body.onclick = async (e) => {
       if (klikSp2d(e, {})) return;
       const ok = e.target.closest('[data-ok]'), no = e.target.closest('[data-tolak]'); if (!ok && !no) return;
       const id = (ok || no).dataset.ok || (ok || no).dataset.tolak; const r = Store.get('realisasi', id);
       let catatan = '';
-      if (no) { catatan = await new Promise((res) => { const m = modal({ title: 'Tolak realisasi', size: 'sm', body: fld({ name: 'c', label: 'Alasan penolakan', type: 'textarea', rows: 3, req: true }), foot: '<button class="btn" data-x>Batal</button><button class="btn danger" data-y>Tolak</button>' }); m.el.querySelector('[data-y]').onclick = () => { const v = m.el.querySelector('[name=c]').value.trim(); if (!v) { toast('Isi alasan penolakan.', 'warn'); return; } m.close(); res(v); }; m.el.addEventListener('click', (ev) => { if (ev.target.closest('[data-x]')) res(null); }); }); if (catatan == null) return; }
-      mutate('realisasi.verifikasi', { ID: id, setuju: !!ok, catatan }, { table: 'realisasi', optimistic: () => { const old = Object.assign({}, r); Store.upsert('realisasi', Object.assign({}, r, { Status: ok ? 'TERVERIFIKASI' : 'DITOLAK', Catatan_Verifikasi: catatan, _pending: true })); return () => Store.upsert('realisasi', old); }, okMsg: ok ? 'Realisasi diverifikasi.' : 'Realisasi ditolak.' });
+      if (no) { catatan = await Verif.alasan('Realisasi ' + K.BULAN[r.Bulan - 1]); if (catatan == null) return; }
+      mutate('realisasi.verifikasi', { ID: id, setuju: !!ok, catatan }, { table: 'realisasi', optimistic: () => { const old = Object.assign({}, r); Store.upsert('realisasi', Object.assign({}, r, { Status: ok ? 'TERVERIFIKASI' : 'DITOLAK', Catatan_Verifikasi: catatan, _pending: true })); return () => Store.upsert('realisasi', old); }, okMsg: ok ? 'Realisasi diverifikasi.' : 'Realisasi dikembalikan.' });
     };
   },
   rekap(body, st) {
@@ -1321,7 +1433,9 @@ const Gen = {
   /** Nilai otomatis dari data aplikasi */
   prefill(ctx) {
     const st = S.settings, c = this.konteks(ctx), k = c.k, p = c.p, sk = c.sk;
-    const pic = sk ? Store.user(sk.PIC_Email) || {} : {}, at = pic.Atasan_Email ? Store.user(pic.Atasan_Email) || {} : {};
+    /* v1.5.0: pejabat pelapor = Verifikator (Kasi/Kasubag TU), pimpinan = PIC (Kabid/Ka UPTD); tanpa Verifikator → PIC dan atasannya */
+    const ver = sk && sk.Verifikator_Email ? Store.user(sk.Verifikator_Email) : null, picU = sk ? Store.user(sk.PIC_Email) || {} : {};
+    const pic = ver || picU, at = ver && picU.Email && norm(picU.Email) !== norm(ver.Email) ? picU : (pic.Atasan_Email ? Store.user(pic.Atasan_Email) || {} : {});
     const tw = num(ctx.tw || st.TRIWULAN_AKTIF) || 1, d = new Date();
     const v = { INSTITUSI_NAMA: st.NAMA_INSTANSI, INSTITUSI_ALAMAT: st.ALAMAT_INSTANSI, NPWP_INSTANSI: st.NPWP_INSTANSI, TEMPAT: st.KOTA, TAHUN: S.tahun, TANGGAL: todayISO(), HARI: K.HARI[d.getDay()],
       TRIWULAN: K.ROMAWI[tw], PERIODE: 'Triwulan ' + K.ROMAWI[tw] + ' TA ' + S.tahun, JENIS_LAPORAN: 'TRIWULANAN' };
@@ -1594,8 +1708,8 @@ Pages.cegahHapusUser = function (u) {
   if (u.Role === 'ADMIN' && u.Aktif !== 'TIDAK' && !S.t.pengguna.some((x) => norm(x.Email) !== e && x.Role === 'ADMIN' && x.Aktif !== 'TIDAK')) alasan.push('Admin aktif terakhir');
   const bw = S.t.pengguna.filter((x) => norm(x.Atasan_Email) === e);
   if (bw.length) alasan.push('atasan langsung ' + bw.length + ' pengguna (' + ringkas(bw.map((x) => x.Nama || x.Email)) + ')');
-  const pic = S.t.subkeg.filter((s) => norm(s.PIC_Email) === e && num(s.Tahun) >= num(S.tahun));
-  if (pic.length) alasan.push('PIC ' + pic.length + ' Sub Kegiatan tahun ' + S.tahun + ' (' + ringkas(pic.map((s) => s.Nama_SubKegiatan || s.Kode_SubKeg)) + ')');
+  const pic = S.t.subkeg.filter((s) => (norm(s.PIC_Email) === e || norm(s.Verifikator_Email) === e) && num(s.Tahun) >= num(S.tahun));
+  if (pic.length) alasan.push('PIC/Verifikator ' + pic.length + ' Sub Kegiatan tahun ' + S.tahun + ' (' + ringkas(pic.map((s) => s.Nama_SubKegiatan || s.Kode_SubKeg)) + ')');
   const pk = S.t.pengadaan.filter((p) => (norm(p.Email_PPK) === e || norm(p.Email_Pejabat_Pengadaan) === e) && ['SELESAI', 'BATAL'].indexOf(p.Status) < 0);
   if (pk.length) alasan.push('PPK/Pejabat Pengadaan ' + pk.length + ' paket yang belum berkontrak (' + ringkas(pk.map((p) => p.Nama_Paket)) + ')');
   return alasan;

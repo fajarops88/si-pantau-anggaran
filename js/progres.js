@@ -118,7 +118,7 @@ const Progres = {
       h += '</div>';
     }
     if (ada('PAKET')) h += this.daftar(bd);
-    h += `<div class="pg-ft"><span>Halaman hanya-baca. Nama penyedia, nilai kontrak, nomor rekening, dan dokumen tidak ditampilkan. Realisasi dihitung dari data yang diajukan dan diverifikasi.</span><span>SI-PANTAU v${esc(APP_VERSION)}</span></div>`;
+    h += `<div class="pg-ft"><span>Halaman hanya-baca. Nama penyedia, nilai kontrak, nomor rekening, dan dokumen tidak ditampilkan. Realisasi dihitung hanya dari data yang sudah diverifikasi.</span><span>SI-PANTAU v${esc(APP_VERSION)}</span></div>`;
     return h;
   },
   daftar(bd) {
@@ -148,7 +148,7 @@ const Progres = {
     const lbl = { ok: 'selesai', jalan: 'berjalan', belum: 'belum', putus: 'putus kontrak' };
     const tahap = `<div><h3>Tahapan paket</h3><div class="pg-stp">${it.tahap.map((t, i) => `<div class="${t.st}"><u>${t.st === 'ok' ? '✓' : i + 1}</u><span>${esc(t.nama)}</span><small>${esc(lbl[t.st] || t.st)}${t.tgl ? ' · ' + (i === 3 && t.st !== 'ok' ? 'jadwal ' : '') + esc(tgl(t.tgl)) : ''}</small></div>`).join('')}</div></div>`;
     let graf;
-    if (!it.bulan || !it.bulan.length) graf = `<div><h3>Realisasi bulanan (kumulatif)</h3><p class="pg-nil">${it.tanpaTaut ? 'Realisasi sub kegiatan ini belum ditautkan ke kontrak paket ini, sehingga persentase per paket belum dapat dihitung.' : it.mulai ? 'Belum ada realisasi yang diajukan.' : 'Belum berkontrak.'}</p></div>`;
+    if (!it.bulan || !it.bulan.length) graf = `<div><h3>Realisasi bulanan (kumulatif)</h3><p class="pg-nil">${it.tanpaTaut ? 'Realisasi sub kegiatan ini belum ditautkan ke kontrak paket ini, sehingga persentase per paket belum dapat dihitung.' : it.mulai ? 'Belum ada realisasi yang diverifikasi.' : 'Belum berkontrak.'}</p></div>`;
     else graf = `<div><h3>Realisasi bulanan (kumulatif)</h3><div class="pg-mc">${it.bulan.map((x) => `<div title="${esc(K.BULAN[x[0] - 1])}: fisik ${fmtN(x[1], 1)}%${x[2] != null ? ', keuangan ' + fmtN(x[2], 1) + '%' : ''}"><i style="height:${Math.max(1, clamp(x[1], 0, 100))}%"></i>${x[2] != null ? `<i class="k" style="height:${Math.max(1, clamp(x[2], 0, 100))}%"></i>` : ''}</div>`).join('')}</div>
       <div class="pg-ml">${it.bulan.map((x) => `<span>${esc(K.BLN[x[0] - 1].charAt(0))}</span>`).join('')}</div>
       <div class="pg-leg"><span style="--c:var(--primary)">Fisik ${it.fisik != null ? fmtN(it.fisik, 1) + '%' : '–'}</span><span style="--c:var(--accent)">Keuangan ${it.keu != null ? fmtN(it.keu, 1) + '%' : '–'}</span></div>

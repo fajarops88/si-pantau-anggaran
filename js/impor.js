@@ -1,8 +1,9 @@
 /* =====================================================================
-   SI-PANTAU ANGGARAN — impor.js (v1.2)
+   SI-PANTAU ANGGARAN — impor.js (v1.5.0)
    Impor dari Excel (.xlsx/.xls/.ods), CSV, Word (.docx, tabel & teks), dan PDF (teks bertata letak).
    Semua berkas dibaca DI BROWSER; ke server hanya dikirim CSV hasil pemetaan kolom
    (aksi import.jalankan yang sudah ada, dengan dry-run lebih dulu).
+   v1.5.0: Staf/Kasi/Kabid hanya mengimpor PDF DPA SIPD-RI; hasilnya usulan yang diverifikasi Verifikator/PIC.
    ===================================================================== */
 'use strict';
 const Impor = {
@@ -399,10 +400,13 @@ const Impor = {
    */
   dialog(o) {
     const def = this.TARGET[o.target]; const st = { data: null, ti: 0, hr: 0, map: [], dpa: false, sipd: null };
-    const m = modal({ title: 'Impor ' + def.judul, icon: 'upload', size: 'lg',
-      body: `<div class="note info mb">${ic('info', 'sm')}<div>Pilih berkas <b>Excel, Word, PDF, atau CSV</b>. Berkas dibaca di perangkat ini, ditampilkan sebagai pratinjau, lalu Anda mencocokkan kolomnya. Klik <b>Pindai</b> untuk melihat hasil tanpa menyimpan, lalu <b>Jalankan Impor</b>.</div></div>
-        <div class="drop" id="impDrop">${ic('upload')}<b>Tarik berkas ke sini atau klik untuk memilih</b><span class="mini">.xlsx · .xls · .docx · .pdf · .csv${o.target === 'subkeg' ? ' — PDF RKA/DPA Rincian Belanja dari SIPD-RI dikenali otomatis; boleh pilih banyak berkas sekaligus' : ''}</span></div><input type="file" id="impFile" class="hidden" accept="${this.EXT}" ${o.target === 'subkeg' ? 'multiple' : ''}>
-        ${o.sheetUrl ? `<div class="fg mt"><div class="f s8"><label>Atau tautan Google Sheets (hanya dibaca server)</label><input class="in" name="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/…"></div><div class="f s4"><label>Nama sheet</label><input class="in" name="namaSheet" placeholder="kosong = sheet pertama"></div></div>` : ''}
+    /* v1.5.0: selain Admin, impor Sub Kegiatan hanya dari PDF DPA SIPD-RI dan menjadi usulan yang diverifikasi */
+    const hanyaSipd = o.target === 'subkeg' && !Can.editPlan();
+    const m = modal({ title: hanyaSipd ? 'Impor DPA dari SIPD-RI' : 'Impor ' + def.judul, icon: 'upload', size: 'lg',
+      body: (hanyaSipd ? `<div class="note info mb">${ic('info', 'sm')}<div>Pilih PDF <b>Cetak RKA/DPA Rincian Belanja</b> dari SIPD-RI (boleh banyak sekaligus). Klik <b>Pindai</b> untuk memeriksa, lalu <b>Jalankan Impor</b>. Hasil impor menjadi <b>usulan</b> dan baru berlaku setelah diverifikasi Verifikator (Kasi/Kasubag TU) atau PIC (Kabid/Ka UPTD) Sub Kegiatan — kecuali Anda sendiri Verifikator/PIC-nya. Sub Kegiatan baru perlu dilengkapi Admin (Bidang, PIC, Verifikator).</div></div>`
+        : `<div class="note info mb">${ic('info', 'sm')}<div>Pilih berkas <b>Excel, Word, PDF, atau CSV</b>. Berkas dibaca di perangkat ini, ditampilkan sebagai pratinjau, lalu Anda mencocokkan kolomnya. Klik <b>Pindai</b> untuk melihat hasil tanpa menyimpan, lalu <b>Jalankan Impor</b>.</div></div>`) + `
+        <div class="drop" id="impDrop">${ic('upload')}<b>Tarik berkas ke sini atau klik untuk memilih</b><span class="mini">${hanyaSipd ? '.pdf — RKA/DPA Rincian Belanja dari SIPD-RI; boleh pilih banyak berkas sekaligus' : '.xlsx · .xls · .docx · .pdf · .csv' + (o.target === 'subkeg' ? ' — PDF RKA/DPA Rincian Belanja dari SIPD-RI dikenali otomatis; boleh pilih banyak berkas sekaligus' : '')}</span></div><input type="file" id="impFile" class="hidden" accept="${hanyaSipd ? '.pdf' : this.EXT}" ${o.target === 'subkeg' ? 'multiple' : ''}>
+        ${o.sheetUrl && !hanyaSipd ? `<div class="fg mt"><div class="f s8"><label>Atau tautan Google Sheets (hanya dibaca server)</label><input class="in" name="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/…"></div><div class="f s4"><label>Nama sheet</label><input class="in" name="namaSheet" placeholder="kosong = sheet pertama"></div></div>` : ''}
         <div id="impPrev" class="mt"></div><div id="impVersi" class="mt hidden"></div><div id="impRes" class="mt"></div>`,
       foot: `<label class="check" style="margin-right:auto"><input type="checkbox" name="timpa"> ${o.target === 'pengadaanItem' ? 'Ganti semua item yang ada' : 'Perbarui data yang sudah ada'}</label><button class="btn" data-x>Tutup</button><button class="btn" data-run="1">${ic('search', 'sm')}Pindai</button><button class="btn pri" data-run="0">${ic('upload', 'sm')}Jalankan Impor</button>` });
     const prev = $('#impPrev', m.el);
@@ -438,8 +442,9 @@ const Impor = {
         const hasil = [];
         for (const f of pdfs) { try { const b = await this.baca(f); const h = this.sipd(b.token); hasil.push(h ? { nama: f.name, h } : { nama: f.name, err: 'Bukan format SIPD Rincian Belanja.' , b }); } catch (e) { hasil.push({ nama: f.name, err: e.message }); } }
         if (hasil.some((x) => x.h)) { st.sipd = hasil; st.data = null; draw(); return; }
-        if (pdfs.length === 1 && hasil[0].b) { st.sipd = null; return muat(pdfs[0], hasil[0].b); }
+        if (pdfs.length === 1 && hasil[0].b && !hanyaSipd) { st.sipd = null; return muat(pdfs[0], hasil[0].b); }
       }
+      if (hanyaSipd) { st.sipd = null; st.data = null; prev.innerHTML = `<div class="note err">${ic('warn', 'sm')}<div>Berkas tidak dikenali sebagai PDF <b>RKA/DPA Rincian Belanja SIPD-RI</b>. Gunakan PDF asli hasil cetak SIPD-RI (bukan hasil scan). Impor tabel Sub Kegiatan (Excel/CSV) dilakukan Admin.</div></div>`; return; }
       st.sipd = null; return muat(files[0]);
     };
     const muat = async (file, sudah) => {
@@ -473,15 +478,17 @@ const Impor = {
         if (!vv.Tgl_Penetapan) { toast('Isi tanggal penetapan dokumen.', 'warn'); return; }
         if (!vv.Ditetapkan) { toast('Centang konfirmasi bahwa dokumen sudah ditandatangani dan bertanggal penetapan.', 'warn'); return; }
         const nmV = { MURNI: 'DPA Murni', PERGESERAN: 'DPA Pergeseran', PERUBAHAN: 'DPA Perubahan' }[vv.Jenis_Versi];
-        if (!dry && !(await confirmBox('Impor ' + ok.length + ' Sub Kegiatan sebagai <b>' + nmV + '</b> (ditetapkan ' + esc(tglP(vv.Tgl_Penetapan)) + ')?' + (vv.Jenis_Versi === 'MURNI' ? (timpa ? ' DPA Murni yang sudah ada akan diganti (versi lama disimpan di arsip).' : '') : ' Pagu Sub Kegiatan yang sudah ada diganti dengan nilai Sesudah; versi sebelumnya disimpan. Rekening yang realisasinya melebihi pagu baru masuk Tindak Lanjut Pagu.'), { ok: 'Jalankan' }))) return;
+        if (!dry && !(await confirmBox('Impor ' + ok.length + ' Sub Kegiatan sebagai <b>' + nmV + '</b> (ditetapkan ' + esc(tglP(vv.Tgl_Penetapan)) + ')?' + (hanyaSipd ? ' Sub Kegiatan yang Verifikator/PIC-nya bukan Anda menjadi <b>usulan</b> dan baru diterapkan setelah diverifikasi.' : '') + (vv.Jenis_Versi === 'MURNI' ? (timpa ? ' DPA Murni yang sudah ada akan diganti (versi lama disimpan di arsip).' : '') : ' Pagu Sub Kegiatan yang sudah ada diganti dengan nilai Sesudah; versi sebelumnya disimpan. Rekening yang realisasinya melebihi pagu baru masuk Tindak Lanjut Pagu.'), { ok: 'Jalankan' }))) return;
         b.classList.add('busy'); const r = await api('dpa.imporSipd', { Tahun: S.tahun, dryRun: dry, timpa, Jenis_Versi: vv.Jenis_Versi, Tgl_Penetapan: vv.Tgl_Penetapan, No_Dokumen: vv.No_Dokumen, Ditetapkan: !!vv.Ditetapkan, daftar: ok.map((x) => ({ subkeg: x.h.subkeg, rincian: x.h.rincian, perubahan: !!x.h.perubahan })) }); b.classList.remove('busy');
         const box = $('#impRes', m.el);
         if (!r.success) { box.innerHTML = `<div class="note err">${ic('warn', 'sm')}<div>${esc(r.message)}</div></div>`; return; }
         const d = r.data || {}, rep = d.report || {};
-        box.innerHTML = `<div class="note ${dry ? 'info' : 'ok'}">${ic(dry ? 'info' : 'check', 'sm')}<div><b>${dry ? 'Hasil pindai — belum ada yang disimpan' : 'Impor SIPD selesai'}</b>: ${esc(rep.sumber || 0)} dokumen · ditambah <b>${esc(rep.ditambah || 0)}</b> · diperbarui <b>${esc(rep.diperbarui || 0)}</b> · dilewati ${esc(rep.dilewati || 0)} · ${esc(fmtN(d.rincian || 0))} baris rincian belanja${d.versi ? ' · versi <b>' + esc(nmV) + '</b>' : ''}</div></div>${(d.peringatan || []).length ? `<div class="note warn mt">${ic('warn', 'sm')}<div>${d.peringatan.map(esc).join('<br>')}</div></div>` : ''}${(d.tandaMerah || []).length ? `<div class="note err mt">${ic('flag', 'sm')}<div><b>${d.tandaMerah.length} rekening realisasinya melebihi pagu ${esc(nmV)}</b>${dry ? ' (akan masuk Tindak Lanjut Pagu bila dijalankan)' : ' → <a href="#/tindaklanjut" data-x>buka Tindak Lanjut Pagu</a>'}:<br>${d.tandaMerah.map(esc).join('<br>')}</div></div>` : ''}`;
+        const usul = num(rep.diusulkan) ? `<div class="note warn mt">${ic('verified', 'sm')}<div><b>${esc(rep.diusulkan)} dokumen ${dry ? 'akan diajukan' : 'diajukan'} sebagai usulan.</b> Pagu dan rincian belum berubah sampai usulan diverifikasi Verifikator/PIC Sub Kegiatan${dry ? '' : ' (menu <a href="#/verifikasi" data-x>Verifikasi</a>)'}.</div></div>` : '';
+        box.innerHTML = usul + `<div class="note ${dry ? 'info' : 'ok'}">${ic(dry ? 'info' : 'check', 'sm')}<div><b>${dry ? 'Hasil pindai — belum ada yang disimpan' : 'Impor SIPD selesai'}</b>: ${esc(rep.sumber || 0)} dokumen · ditambah <b>${esc(rep.ditambah || 0)}</b> · diperbarui <b>${esc(rep.diperbarui || 0)}</b>${num(rep.diusulkan) ? ' · diajukan <b>' + esc(rep.diusulkan) + '</b>' : ''} · dilewati ${esc(rep.dilewati || 0)} · ${esc(fmtN(d.rincian || 0))} baris rincian belanja${d.versi ? ' · versi <b>' + esc(nmV) + '</b>' : ''}</div></div>${(d.peringatan || []).length ? `<div class="note warn mt">${ic('warn', 'sm')}<div>${d.peringatan.map(esc).join('<br>')}</div></div>` : ''}${(d.tandaMerah || []).length ? `<div class="note err mt">${ic('flag', 'sm')}<div><b>${d.tandaMerah.length} rekening realisasinya melebihi pagu ${esc(nmV)}</b>${dry ? ' (akan masuk Tindak Lanjut Pagu bila dijalankan)' : ' → <a href="#/tindaklanjut" data-x>buka Tindak Lanjut Pagu</a>'}:<br>${d.tandaMerah.map(esc).join('<br>')}</div></div>` : ''}`;
         if (!dry) { RB.reset(); if (o.onDone) o.onDone(d); Sync.run({ force: true }); }
         return;
       }
+      if (hanyaSipd) { toast('Pilih PDF RKA/DPA Rincian Belanja dari SIPD-RI.', 'warn'); return; }
       if (st.data) {
         const rows = this.hasil(); if (!rows.length) { toast('Belum ada baris yang valid. Petakan kolom wajib (bertanda *).', 'warn'); return; }
         const miss = def.wajib.filter((k) => !st.dpa && st.map.indexOf(k) < 0); if (miss.length) { toast('Kolom wajib belum dipetakan: ' + miss.join(', '), 'warn'); return; }

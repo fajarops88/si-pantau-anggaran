@@ -4,9 +4,15 @@
    router hash, kalkulasi realisasi, grafik SVG, ekspor, utilitas UI.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.4.3';
+const APP_VERSION = '1.5.0';
 /** Riwayat versi frontend (terbaru di atas) — tampil di menu Profil → Riwayat Versi */
 const FE_RIWAYAT = [
+  { versi: '1.5.0', tanggal: '2026-11-29', catatan: ['Verifikasi berjenjang Staf → Kasi/Kasubag TU → Kabid/Ka UPTD. Admin mengisi dua pejabat untuk tiap Sub Kegiatan di Perencanaan: PIC (Kabid/Ka UPTD, PPK) dan Verifikator (Kasi/Kasubag TU).',
+    'Menu baru Verifikasi: daftar yang menunggu verifikasi Anda (paket, kontrak, progres fisik, SP2D, impor DPA) dengan tombol Verifikasi dan Kembalikan (alasan wajib), serta pengajuan Anda beserta statusnya. Admin juga melihat Sub Kegiatan yang belum lengkap PIC/Verifikator.',
+    'Paket, kontrak, dan progres fisik diisi Kasi/Kasubag TU lalu diverifikasi Kabid/Ka UPTD. Formulir punya tombol Simpan (draf) dan Simpan & Ajukan; detail paket dan kontrak menampilkan status Draf, Diajukan, Diverifikasi, atau Dikembalikan beserta catatannya. Isian oleh Kabid/Admin langsung terverifikasi; data yang sudah diverifikasi boleh diubah lalu diajukan ulang.',
+    'SP2D dicatat Staf dan diverifikasi Kasi/Kasubag TU (Verifikator) atau Kabid/Ka UPTD. Impor DPA dari SIPD-RI dikerjakan Staf; dokumennya menjadi usulan dan baru berlaku setelah diverifikasi. Bagian Program kini hanya memantau.',
+    'Dasbor, laporan, dan Halaman Progres hanya menghitung data yang sudah diverifikasi. SP2D yang masih diajukan belum menambah realisasi keuangan; progres fisik dan kontrak yang belum diverifikasi belum menambah fisik.',
+    'Perbaikan tampilan: ikon kaca pembesar di kotak pencarian tidak lagi menutupi huruf pertama teks.'] },
   { versi: '1.4.3', tanggal: '2026-11-28', catatan: ['Checklist Kesiapan Audit: lebar kolom tabel tetap dan teks dasar regulasi turun baris, sehingga kolom Status eviden, Tautan berkas, dan Catatan pengawas muat di layar laptop tanpa geser ke samping.', 'Arsip Dokumen → tab Kelengkapan: teks dasar regulasi juga turun baris.'] },
   { versi: '1.4.2', tanggal: '2026-11-28', catatan: ['Checklist Kesiapan Audit: butir baru Penilaian kinerja Penyedia di sistem pengadaan secara elektronik (Perpres 16/2018 s.t.d.t.d. Perpres 46/2025 Pasal 11 ayat (1) huruf m; PerLKPP 3/2026 Lampiran I–III bab VIII). Untuk kontrak swakelola, tandai Tidak Perlu.',
     'Master Checklist → Isi dasar regulasi terverifikasi menambahkan butir tersebut bila belum ada di master (dikenali dari jenis dokumennya, tidak ditambahkan dua kali), lalu klik Simpan Master.',
@@ -49,7 +55,7 @@ const CFG = (function () {
 
 /* ---------------- Konstanta domain ---------------- */
 const K = {
-  ROLE: { ADMIN: 'Administrator', PEJABAT: 'Pejabat Struktural / PPK', STAF: 'Staf / Operator', PROGRAM: 'Bagian Program (Monev)' },
+  ROLE: { ADMIN: 'Administrator', PEJABAT: 'Pejabat (Kabid/Ka UPTD · Kasi/Kasubag TU)', STAF: 'Staf / Operator', PROGRAM: 'Bagian Program (Monev · pemantau)' },
   BULAN: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
   BLN: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   HARI: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
@@ -60,11 +66,13 @@ const K = {
   PREDIKAT: { SANGAT_BERHASIL: 'Sangat Berhasil', BERHASIL: 'Berhasil', KURANG_BERHASIL: 'Kurang Berhasil', TIDAK_BERHASIL: 'Tidak Berhasil' },
   PRED_CHIP: { SANGAT_BERHASIL: 'info', BERHASIL: 'ok', KURANG_BERHASIL: 'warn', TIDAK_BERHASIL: 'err' },
   ST_KONTRAK: { DRAF: ['Draf', 'slate'], AKTIF: ['Aktif', 'ok'], SELESAI: ['Selesai', 'info'], PUTUS: ['Putus', 'err'], TERLAMBAT: ['Terlambat', 'err'] },
-  ST_REAL: { DRAF: ['Draf', 'slate'], DIAJUKAN: ['Diajukan', 'warn'], TERVERIFIKASI: ['Terverifikasi', 'ok'], DITOLAK: ['Ditolak', 'err'] },
+  ST_REAL: { DRAF: ['Draf', 'slate'], DIAJUKAN: ['Diajukan', 'warn'], TERVERIFIKASI: ['Diverifikasi', 'ok'], DITOLAK: ['Dikembalikan', 'err'] },
+  /** v1.5.0: status verifikasi paket, kontrak, progres, versi DPA, Sub Kegiatan */
+  ST_VERIF: { DRAF: ['Draf', 'slate'], DIAJUKAN: ['Diajukan', 'warn'], TERVERIFIKASI: ['Diverifikasi', 'ok'], DITOLAK: ['Dikembalikan', 'err'] },
   /** v1.3.0 */
   ST_TL: { CEK_SP2D: ['Cek SP2D', 'err'], MENUNGGU_PENETAPAN: ['Menunggu penetapan', 'warn'], DITERIMA: ['Diterima dengan alasan', 'info'], SELESAI: ['Selesai', 'ok'] },
   VERSI: { MURNI: 'DPA Murni', PERGESERAN: 'DPA Pergeseran', PERUBAHAN: 'DPA Perubahan' },
-  ST_VERSI: { AKTIF: ['Aktif', 'ok'], ARSIP: ['Arsip', 'slate'], DIBATALKAN: ['Dibatalkan', 'err'] },
+  ST_VERSI: { AKTIF: ['Aktif', 'ok'], ARSIP: ['Arsip', 'slate'], DIBATALKAN: ['Dibatalkan', 'err'], USULAN: ['Usulan · menunggu verifikasi', 'warn'], DITOLAK: ['Usulan dikembalikan', 'err'] },
   ST_CL: { LENGKAP: ['Lengkap', 'ok'], BELUM: ['Belum Lengkap', 'warn'], TIDAK_PERLU: ['Tidak Perlu', 'slate'] },
   METODE: ['E-Purchasing / E-Katalog', 'Pengadaan Langsung', 'Penunjukan Langsung', 'Tender Cepat', 'Tender', 'Seleksi', 'Swakelola', 'Lainnya'],
   /** v1.2.9: rincian paket menurut PerLKPP 2/2026 & 3/2026 */
@@ -237,11 +245,20 @@ const Can = {
   role(...r) { return !!S.me && r.indexOf(S.me.role) > -1; },
   admin() { return Can.role('ADMIN'); },
   bidangOk(b) { if (!S.me) return false; if (Can.admin()) return true; const mb = norm(S.me.bidang); return !mb || mb === 'semua' || !b || sameBidang(mb, b); },
-  editPlan() { return Can.role('ADMIN', 'PROGRAM'); },
-  editKontrak(sk) { return Can.role('ADMIN', 'PEJABAT', 'STAF') && Can.bidangOk(sk && sk.Bidang); },
+  /** v1.5.0: Perencanaan (PIC & Verifikator) diisi Admin; Program hanya memantau */
+  editPlan() { return Can.role('ADMIN'); },
+  /** v1.5.0: impor DPA SIPD — Staf (diajukan), Pejabat, Admin */
+  imporDpa() { return Can.role('ADMIN', 'PEJABAT', 'STAF'); },
+  /** v1.5.0: paket, kontrak, progres fisik diisi Pejabat (Kasi/Kabid) & Admin */
+  editKontrak(sk) { return Can.role('ADMIN', 'PEJABAT') && Can.bidangOk(sk && sk.Bidang); },
+  progres(sk) { return Can.role('ADMIN', 'PEJABAT') && Can.bidangOk(sk && sk.Bidang); },
   hapusKontrak() { return Can.role('ADMIN', 'PEJABAT'); },
   inputReal(sk) { return Can.role('ADMIN', 'PEJABAT', 'STAF') && Can.bidangOk(sk && sk.Bidang); },
-  verifReal(sk) { return !!S.me && (Can.admin() || (sk && norm(sk.PIC_Email) === norm(S.me.email))); },
+  /** PIC (Kabid/Ka UPTD) atau Admin: paket, kontrak, progres fisik, realisasi bulanan */
+  verifReal(sk) { return !!S.me && (Can.admin() || (!!sk && !!sk.PIC_Email && norm(sk.PIC_Email) === norm(S.me.email))); },
+  verifPPK(sk) { return Can.verifReal(sk); },
+  /** v1.5.0: Verifikator (Kasi/Kasubag TU), PIC, atau Admin: SP2D & impor DPA */
+  verifKeu(sk) { return Can.verifReal(sk) || (!!S.me && !!sk && !!sk.Verifikator_Email && norm(sk.Verifikator_Email) === norm(S.me.email)); },
   nilai(email) { return !!S.me && (S.me.bawahan || []).map(norm).indexOf(norm(email)) > -1; },
   /** v1.3.0: tindak lanjut tanda merah oleh PPK (peran Pejabat) & Admin, sesuai bidang */
   tindakLanjut(sk) { return Can.role('ADMIN', 'PEJABAT') && Can.bidangOk(sk && sk.Bidang); },
@@ -267,17 +284,23 @@ const Calc = {
     return prev + (cur - prev) * ((m - 3 * (k - 1)) / 3);
   },
   realRows(idSk) { return Calc.memo('rr_' + idSk, () => S.t.realisasi.filter((r) => r.ID_SubKeg === idSk).sort((a, b) => a.Bulan - b.Bulan)); },
-  counted(r) { return r.Status === 'TERVERIFIKASI' || r.Status === 'DIAJUKAN'; },
+  /** v1.5.0: hanya data terverifikasi yang dihitung (kosong = data sebelum v1.5.0) */
+  verif(o) { return !o || !o.Status_Verifikasi || o.Status_Verifikasi === 'TERVERIFIKASI'; },
+  /** Fisik realisasi bulanan dihitung bila terverifikasi */
+  counted(r) { return r.Status === 'TERVERIFIKASI'; },
+  /** Keuangan: baris bersumber SP2D (server hanya menjumlah SP2D terverifikasi) atau baris lama yang terverifikasi */
+  keuRow(r) { return r.Sumber_Keuangan === 'SP2D' || r.Status === 'TERVERIFIKASI' ? num(r.Realisasi_Keuangan) : 0; },
   /** Ringkasan satu sub kegiatan s.d. bulan cut */
   sk(sk, cut) {
     cut = cut || Calc.cutDefault();
     return Calc.memo('sk_' + sk.ID_SubKeg + '_' + cut, () => {
-      const rows = Calc.realRows(sk.ID_SubKeg).filter((r) => r.Bulan <= cut && Calc.counted(r));
+      const rows = Calc.realRows(sk.ID_SubKeg).filter((r) => r.Bulan <= cut);
       let fisik = 0, keu = 0, last = 0, belumVerif = 0;
-      rows.forEach((r) => { keu += num(r.Realisasi_Keuangan); if (r.Bulan >= last) { last = r.Bulan; fisik = num(r.Realisasi_Fisik); } if (r.Status === 'DIAJUKAN') belumVerif++; });
+      rows.forEach((r) => { keu += Calc.keuRow(r); if (Calc.counted(r) && r.Bulan >= last) { last = r.Bulan; fisik = num(r.Realisasi_Fisik); } if (r.Status === 'DIAJUKAN') belumVerif++; });
+      belumVerif += Calc.sp2dRows(sk.ID_SubKeg).filter((x) => x.Status === 'DIAJUKAN' && x.Bulan <= cut).length;
       const pagu = num(sk.Pagu), ren = Calc.rencana(sk, cut);
       const keuPct = pagu ? (keu / pagu) * 100 : 0;
-      const kontrak = S.t.kontrak.filter((k) => k.ID_SubKeg === sk.ID_SubKeg);
+      const kontrak = S.t.kontrak.filter((k) => k.ID_SubKeg === sk.ID_SubKeg && Calc.verif(k));
       return { sk, pagu, keu, keuPct, fisik, ren, dev: fisik - ren, devKeu: keuPct - ren, last, belumVerif, kontrak,
         nilaiKontrak: kontrak.reduce((a, k) => a + num(k.Nilai_Kontrak), 0) };
     });
@@ -289,12 +312,13 @@ const Calc = {
     const fisik = pagu ? wf / pagu : 0, ren = pagu ? wr / pagu : 0;
     return { n: list.length, pagu, keu, keuPct: pagu ? (keu / pagu) * 100 : 0, fisik, ren, dev: fisik - ren, nilaiKontrak: nk, belumVerif: bv };
   },
+  /** Sub Kegiatan untuk dasbor & laporan: v1.5.0 hanya yang terverifikasi (usulan impor DPA tidak dihitung), kecuali filter.semua */
   subkeg(filter) {
     filter = filter || {};
-    return S.t.subkeg.filter((s) => (!filter.bidang || sameBidang(s.Bidang, filter.bidang)) && (!filter.pic || filter.pic.map(norm).indexOf(norm(s.PIC_Email)) > -1));
+    return S.t.subkeg.filter((s) => (filter.semua || Calc.verif(s)) && (!filter.bidang || sameBidang(s.Bidang, filter.bidang)) && (!filter.pic || filter.pic.map(norm).indexOf(norm(s.PIC_Email)) > -1));
   },
   /** Keuangan per triwulan (Rp, bukan kumulatif) untuk satu sub kegiatan */
-  keuTW(idSk, tw) { return Calc.realRows(idSk).filter((r) => Calc.counted(r) && Math.ceil(r.Bulan / 3) === tw).reduce((a, r) => a + num(r.Realisasi_Keuangan), 0); },
+  keuTW(idSk, tw) { return Calc.realRows(idSk).filter((r) => Math.ceil(r.Bulan / 3) === tw).reduce((a, r) => a + Calc.keuRow(r), 0); },
   fisikTW(idSk, tw) { const rows = Calc.realRows(idSk).filter((r) => Calc.counted(r) && r.Bulan <= tw * 3); return rows.length ? num(rows[rows.length - 1].Realisasi_Fisik) : 0; },
   /** Pembayaran per kontrak (v1.3.0): SP2D yang ditautkan + realisasi lama yang belum bersumber SP2D; bila sub kegiatan hanya punya 1 kontrak,
       pembayaran tanpa tautan kontrak ikut dihitung untuk kontrak itu. */
@@ -363,12 +387,12 @@ const Calc = {
   },
   /* ---------- v1.4.0: progres fisik per kontrak (sama dengan server fisikOtomatis_) ---------- */
   progresK(idK) { return Calc.memo('pk_' + idK, () => S.t.progresKontrak.filter((p) => p.ID_Kontrak === idK).sort((a, b) => a.Bulan - b.Bulan)); },
-  /** Fisik kumulatif kontrak s.d. bulan b (bawaan 12): { fisik, bulan } — bulan 0 = belum ada progres */
-  fisikK(idK, b) { let v = 0, bm = 0; Calc.progresK(idK).forEach((p) => { if (p.Bulan <= (b || 12) && p.Bulan >= bm) { bm = p.Bulan; v = num(p.Fisik); } }); return { fisik: v, bulan: bm }; },
-  bobotK(k) { return ['AKTIF', 'SELESAI', 'PUTUS'].indexOf(k.Status) > -1 && num(k.Nilai_Kontrak) > 0; },
+  /** Fisik kumulatif kontrak s.d. bulan b (bawaan 12): { fisik, bulan } — bulan 0 = belum ada progres. v1.5.0: hanya progres terverifikasi. */
+  fisikK(idK, b) { let v = 0, bm = 0; Calc.progresK(idK).forEach((p) => { if (Calc.verif(p) && p.Bulan <= (b || 12) && p.Bulan >= bm) { bm = p.Bulan; v = num(p.Fisik); } }); return { fisik: v, bulan: bm }; },
+  bobotK(k) { return ['AKTIF', 'SELESAI', 'PUTUS'].indexOf(k.Status) > -1 && num(k.Nilai_Kontrak) > 0 && Calc.verif(k); },
   /** Fisik Sub Kegiatan otomatis bulan b: { nilai, rincian: [{ k, fisik, bobot }], m0 } atau null bila bulan itu diisi manual */
   fisikAuto(sk, b) {
-    const rows = S.t.progresKontrak.filter((p) => p.ID_SubKeg === sk.ID_SubKeg);
+    const rows = S.t.progresKontrak.filter((p) => p.ID_SubKeg === sk.ID_SubKeg && Calc.verif(p));
     if (!rows.length) return null;
     const m0 = Math.min.apply(null, rows.map((p) => p.Bulan));
     if (b < m0) return null;
@@ -436,11 +460,13 @@ const Calc = {
     return Calc.memo('alerts', () => {
       const a = [], me = norm(S.me.email);
       if (S.me.wajibGanti) a.push({ t: 'err', i: 'key', h: 'Ganti kata sandi awal', s: 'Demi keamanan, ganti kata sandi sekarang.', go: '#/profil' });
-      const mySk = S.t.subkeg.filter((s) => norm(s.PIC_Email) === me);
-      const tunggu = S.t.realisasi.filter((r) => r.Status === 'DIAJUKAN' && (Can.admin() ? true : mySk.some((s) => s.ID_SubKeg === r.ID_SubKeg)));
-      if (tunggu.length) a.push({ t: 'warn', i: 'verified', h: tunggu.length + ' realisasi menunggu verifikasi', s: 'Periksa dan verifikasi input realisasi bulanan.', go: '#/realisasi?tab=verif' });
-      const tSp = S.t.sp2d.filter((r) => r.Status === 'DIAJUKAN' && (Can.admin() ? true : mySk.some((s) => s.ID_SubKeg === r.ID_SubKeg)));
-      if (tSp.length) a.push({ t: 'warn', i: 'verified', h: tSp.length + ' SP2D menunggu verifikasi', s: 'Periksa nomor, tanggal, dan rincian kode rekening SP2D.', go: '#/realisasi?tab=verif' });
+      const mySk = S.t.subkeg.filter((s) => norm(s.PIC_Email) === me || norm(s.Verifikator_Email) === me);
+      /* v1.5.0: satu antrean verifikasi (paket, kontrak, progres, SP2D, impor DPA, realisasi) */
+      const q = Verif.antrean();
+      if (q.length) a.push({ t: 'warn', i: 'verified', h: q.length + ' menunggu verifikasi Anda', s: Verif.ringkas(q), go: '#/verifikasi' });
+      const kembali = Verif.pengajuan().filter((x) => x.st === 'DITOLAK');
+      if (kembali.length) a.push({ t: 'err', i: 'warn', h: kembali.length + ' pengajuan Anda dikembalikan', s: 'Perbaiki lalu ajukan ulang.', go: '#/verifikasi?tab=saya' });
+      if (Can.admin()) { const kurang = Verif.skKurang(); if (kurang.length) a.push({ t: 'warn', i: 'group', h: kurang.length + ' Sub Kegiatan belum lengkap PIC/Verifikator', s: 'Isi di Perencanaan agar pengajuan dapat diverifikasi.', go: '#/verifikasi?tab=admin' }); }
       if (Can.role('ADMIN', 'PEJABAT')) { const tl = Calc.tlTerbuka(); if (tl.length) a.push({ t: 'err', i: 'flag', h: tl.length + ' rekening melebihi pagu aktif', s: 'Tindak lanjut PPK: cek SP2D atau tunggu penetapan berikutnya.', go: '#/tindaklanjut' }); }
       const tw = num(S.settings.TRIWULAN_AKTIF) || Math.ceil((new Date().getMonth() + 1) / 3);
       const belum = (S.me.bawahan || []).filter((e) => !S.t.evaluasi.some((v) => norm(v.Email_Pejabat) === norm(e) && v.Triwulan === tw && v.Status === 'TERKUNCI'));
@@ -456,6 +482,126 @@ const Calc = {
     });
   }
 };
+
+/* =====================================================================
+   v1.5.0 VERIFIKASI BERJENJANG — Staf → Kasi/Kasubag TU → Kabid/Ka UPTD
+   PIC (Kabid/Ka UPTD) memverifikasi paket, kontrak, progres fisik, realisasi bulanan.
+   Verifikator (Kasi/Kasubag TU) atau PIC memverifikasi SP2D & impor DPA. Admin selalu boleh.
+   Tombol [data-vf="ok|no|aj"][data-vf-j][data-vf-id] ditangani di mana pun (modal maupun halaman).
+   ===================================================================== */
+const Verif = {
+  J: {
+    paket: { label: 'Paket pengadaan', tb: 'pengadaan', key: 'ID_Paket', icon: 'gavel', siapa: 'PIC' },
+    kontrak: { label: 'Kontrak', tb: 'kontrak', key: 'ID_Kontrak', icon: 'kontrak', siapa: 'PIC' },
+    progres: { label: 'Progres fisik', tb: 'progresKontrak', key: 'ID', icon: 'trend', siapa: 'PIC' },
+    sp2d: { label: 'SP2D', tb: 'sp2d', key: 'ID_SP2D', icon: 'receipt', siapa: 'Verifikator/PIC' },
+    dpa: { label: 'Impor DPA', tb: 'versiAnggaran', key: 'ID_Versi', icon: 'upload', siapa: 'Verifikator/PIC' },
+    realisasi: { label: 'Realisasi bulanan', tb: 'realisasi', key: 'ID', icon: 'review', siapa: 'PIC' }
+  },
+  st(o) { return (o && o.Status_Verifikasi) || 'TERVERIFIKASI'; },
+  /** Chip status (kosong bila sudah diverifikasi) */
+  chip(o) { const s = Verif.st(o); return s === 'TERVERIFIKASI' ? '' : stChip(K.ST_VERIF, s); },
+  sk(o) { return o ? Store.get('subkeg', o.ID_SubKeg) || null : null; },
+  boleh(j, o) { const sk = Verif.sk(o); return !!S.me && !S.me.darurat && (j === 'sp2d' || j === 'dpa' ? Can.verifKeu(sk) : Can.verifPPK(sk)); },
+  /** Nama verifikator yang dituju (untuk teks "diajukan ke …") */
+  tujuan(j, sk) {
+    if (!sk) return 'PIC';
+    const pic = sk.PIC_Email ? Store.nama(sk.PIC_Email) : '', ver = sk.Verifikator_Email ? Store.nama(sk.Verifikator_Email) : '';
+    if (j === 'sp2d' || j === 'dpa') return ver ? 'Verifikator ' + ver + (pic ? ' atau PIC ' + pic : '') : pic ? 'PIC ' + pic : 'Admin (PIC & Verifikator belum diisi)';
+    return pic ? 'PIC ' + pic : 'Admin (PIC belum diisi)';
+  },
+  item(j, o) {
+    const sk = Verif.sk(o), x = { j, o, sk, id: o[Verif.J[j].key], st: '', judul: '', sub: '', oleh: '', tgl: '', go: '' };
+    if (j === 'paket') Object.assign(x, { st: Verif.st(o), judul: o.Nama_Paket, sub: 'Pagu ' + rp(o.Pagu_Paket) + (num(o.Nilai_HPS) ? ' · HPS ' + rp(o.Nilai_HPS) : '') + ' · ' + (o.Metode || 'metode belum diisi'), oleh: o.Diajukan_Oleh || o.Oleh, tgl: o.Tgl_Diajukan || o.Diperbarui, go: '#/pengadaan?id=' + o.ID_Paket });
+    else if (j === 'kontrak') Object.assign(x, { st: Verif.st(o), judul: o.No_SPK || o.Uraian_Pekerjaan, sub: (o.Penyedia || '-') + ' · ' + rp(o.Nilai_Kontrak) + ' · ' + ((K.ST_KONTRAK[o.Status] || [o.Status])[0]), oleh: o.Diajukan_Oleh || o.Oleh, tgl: o.Tgl_Diajukan || o.Diperbarui, go: '#/kontrak?id=' + o.ID_Kontrak });
+    else if (j === 'progres') { const k = Store.get('kontrak', o.ID_Kontrak) || {}; Object.assign(x, { st: Verif.st(o), judul: (k.No_SPK || 'Kontrak') + ' · ' + K.BULAN[o.Bulan - 1] + ' ' + pct(num(o.Fisik)), sub: (o.Uraian || '') + (o.Kendala ? ' · Kendala: ' + o.Kendala : ''), oleh: o.Diajukan_Oleh || o.Diinput_Oleh, tgl: o.Tgl_Diajukan || o.Tgl_Input, go: '#/kontrak?id=' + o.ID_Kontrak }); }
+    else if (j === 'sp2d') Object.assign(x, { st: o.Status, judul: o.No_SP2D, sub: rp(o.Nilai_Total) + ' · ' + tgl(o.Tgl_SP2D) + ' · ' + Calc.sp2dLines(o.ID_SP2D).length + ' rekening', oleh: o.Diinput_Oleh, tgl: o.Tgl_Input, go: '#/realisasi?sk=' + o.ID_SubKeg + '&tab=sp2d' });
+    else if (j === 'dpa') Object.assign(x, { st: o.Status === 'USULAN' ? 'DIAJUKAN' : o.Status === 'DITOLAK' ? 'DITOLAK' : Verif.st(o), judul: (K.VERSI[o.Jenis] || 'DPA') + ' ' + (o.Kode_SubKeg || ''), sub: 'Pagu ' + rp(o.Pagu) + (o.Pagu_Sebelum !== '' && o.Pagu_Sebelum != null ? ' (sebelum ' + rp(o.Pagu_Sebelum) + ')' : '') + ' · ditetapkan ' + tgl(o.Tgl_Penetapan) + ' · ' + num(o.Jumlah_Rincian) + ' item', oleh: o.Diimpor_Oleh, tgl: o.Tgl_Impor, go: '#/perencanaan?sk=' + o.ID_SubKeg });
+    else if (j === 'realisasi') Object.assign(x, { st: o.Status, judul: K.BULAN[o.Bulan - 1] + ' · fisik ' + pct(num(o.Realisasi_Fisik)), sub: o.Uraian || '', oleh: o.Diinput_Oleh, tgl: o.Tgl_Input, go: '#/realisasi?sk=' + o.ID_SubKeg });
+    x.catatan = o.Catatan_Verifikasi || '';
+    return x;
+  },
+  semua() {
+    return Calc.memo('vf_semua', () => {
+      const out = [];
+      S.t.pengadaan.forEach((o) => out.push(Verif.item('paket', o)));
+      S.t.kontrak.forEach((o) => out.push(Verif.item('kontrak', o)));
+      S.t.progresKontrak.forEach((o) => out.push(Verif.item('progres', o)));
+      S.t.sp2d.forEach((o) => out.push(Verif.item('sp2d', o)));
+      S.t.versiAnggaran.filter((v) => v.Status === 'USULAN' || v.Status === 'DITOLAK').forEach((o) => out.push(Verif.item('dpa', o)));
+      const pgTunggu = {}; S.t.progresKontrak.forEach((p) => { if (Verif.st(p) === 'DIAJUKAN') pgTunggu[p.ID_SubKeg + '|' + p.Bulan] = 1; });
+      S.t.realisasi.filter((r) => r.Status === 'DIAJUKAN' && !(r.Uraian === 'Dibuat otomatis dari progres kontrak' && pgTunggu[r.ID_SubKeg + '|' + r.Bulan]) && r.Uraian !== 'Dibuat otomatis dari SP2D')
+        .forEach((o) => out.push(Verif.item('realisasi', o)));
+      return out;
+    });
+  },
+  /** Menunggu verifikasi saya */
+  antrean() { return Calc.memo('vf_antre', () => Verif.semua().filter((x) => x.st === 'DIAJUKAN' && Verif.boleh(x.j, x.o) && !String(x.id || '').startsWith('tmp-'))); },
+  /** Pengajuan saya yang belum diverifikasi (Draf, Diajukan, Dikembalikan) */
+  pengajuan() {
+    if (!S.me) return [];
+    const me = norm(S.me.email);
+    return Calc.memo('vf_saya', () => Verif.semua().filter((x) => ['DRAF', 'DIAJUKAN', 'DITOLAK'].indexOf(x.st) > -1 && norm(x.oleh) === me));
+  },
+  ringkas(q) { const n = {}; q.forEach((x) => { n[x.j] = (n[x.j] || 0) + 1; }); return Object.keys(n).map((j) => { const l = Verif.J[j].label; return n[j] + ' ' + (/^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1)); }).join(' · '); },
+  /** Sub Kegiatan yang PIC atau Verifikatornya belum diisi, atau keduanya orang yang sama (sisa migrasi bila atasan PIC lama tidak terdaftar) */
+  kurang(s) { return !s.PIC_Email || !s.Verifikator_Email || norm(s.PIC_Email) === norm(s.Verifikator_Email); },
+  skKurang() { return S.t.subkeg.filter((s) => Verif.kurang(s)); },
+  /** Banner status untuk detail paket/kontrak: status, pengaju, catatan, dan tombol yang berlaku */
+  banner(j, o, bisaUbah, re) {
+    if (!o || String(o[Verif.J[j].key] || '').startsWith('tmp-')) return '';
+    const x = Verif.item(j, o), st = x.st, sk = x.sk, ra = re ? ` data-vf-re="${esc(re)}"` : '';
+    const tombol = (st === 'DIAJUKAN' && Verif.boleh(j, o) ? `<button class="btn sm pri" data-vf="ok" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('check', 'sm')}Verifikasi</button><button class="btn sm danger" data-vf="no" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>Kembalikan</button>` : '') +
+      ((st === 'DRAF' || st === 'DITOLAK') && bisaUbah && (j === 'paket' || j === 'kontrak') ? `<button class="btn sm gold" data-vf="aj" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('send', 'sm')}Ajukan ke PIC</button>` : '');
+    const teks = st === 'TERVERIFIKASI' ? 'Diverifikasi' + (o.Diverifikasi_Oleh && !/^MIGRASI/.test(o.Diverifikasi_Oleh) ? ' oleh ' + esc(Store.nama(o.Diverifikasi_Oleh)) : '') + (o.Tgl_Verifikasi ? ' · ' + esc(String(o.Tgl_Verifikasi).slice(0, 10)) : '') + '. Dihitung di dasbor.'
+      : st === 'DIAJUKAN' ? 'Diajukan' + (x.oleh ? ' oleh ' + esc(Store.nama(x.oleh)) : '') + ', menunggu verifikasi ' + esc(Verif.tujuan(j, sk)) + '. Belum dihitung di dasbor.'
+      : st === 'DITOLAK' ? 'Dikembalikan' + (o.Diverifikasi_Oleh ? ' oleh ' + esc(Store.nama(o.Diverifikasi_Oleh)) : '') + '. Perbaiki lalu ajukan ulang.'
+      : 'Draf — belum diajukan, belum dihitung di dasbor.';
+    const tone = st === 'TERVERIFIKASI' ? 'ok' : st === 'DITOLAK' ? 'err' : st === 'DIAJUKAN' ? 'warn' : 'info';
+    return `<div class="note ${tone} mb-s" data-vf-banner="${j}">${ic(st === 'TERVERIFIKASI' ? 'check' : st === 'DITOLAK' ? 'warn' : 'info', 'sm')}<div style="flex:1"><b>${esc((K.ST_VERIF[st] || [st])[0])}</b> · ${teks}${x.catatan ? `<div class="mt-s"><b>Catatan verifikator:</b> ${esc(x.catatan)}</div>` : ''}${tombol ? `<div class="row mt-s">${tombol}</div>` : ''}</div></div>`;
+  },
+  alasan(judul) {
+    return new Promise((res) => {
+      const m = modal({ title: 'Kembalikan · ' + judul, size: 'sm', body: fld({ name: 'c', label: 'Alasan pengembalian (dibaca pengaju)', type: 'textarea', rows: 3, req: true, ph: 'mis. Nilai HPS belum sesuai survei harga' }),
+        foot: '<button class="btn" data-x>Batal</button><button class="btn danger" data-y>Kembalikan</button>' });
+      let selesai = false;
+      m.el.querySelector('[data-y]').onclick = () => { const v = m.el.querySelector('[name=c]').value.trim(); if (!v) { toast('Tulis alasan pengembalian.', 'warn'); return; } selesai = true; m.close(); res(v); };
+      m.el.addEventListener('click', (e) => { if (!selesai && (e.target === m.el || e.target.closest('[data-x]'))) res(null); });
+    });
+  },
+  /** o = { tutup(): tutup dialog asal, balik(): buka lagi dialog asal setelah selesai } */
+  async putus(j, id, setuju, btn, o2) {
+    o2 = o2 || {};
+    const cfg = Verif.J[j], o = Store.get(cfg.tb, id); if (!o) { toast('Data tidak ditemukan. Muat ulang halaman.', 'warn'); return; }
+    const x = Verif.item(j, o);
+    let catatan = '';
+    if (!setuju) { catatan = await Verif.alasan(x.judul); if (catatan == null) return; }
+    else if (j === 'dpa' && !(await confirmBox(`Terapkan <b>${esc(x.judul)}</b>? Rincian dan pagu versi ini menjadi aktif; versi sebelumnya diarsipkan.`, { ok: 'Verifikasi & terapkan' }))) return;
+    if (o2.tutup) o2.tutup();
+    const aksi = j === 'sp2d' ? ['sp2d.verifikasi', { ID_SP2D: id, setuju, catatan }] : j === 'realisasi' ? ['realisasi.verifikasi', { ID: id, setuju, catatan }] : ['verifikasi.putus', { jenis: j, id, setuju, catatan }];
+    await mutate(aksi[0], aksi[1], { table: cfg.tb, btn, okMsg: false, onOk: (d, r) => {
+      if (j === 'sp2d' && typeof terapkanSp2d === 'function') terapkanSp2d(d, null);
+      else { (d.realisasi || []).forEach((row) => { if (row) Store.upsert('realisasi', row); }); (d.tindakLanjut || []).forEach((row) => Store.upsert('tindakLanjut', row)); }
+      if (j === 'dpa' || d.refresh) { S.ver = ''; Store.bump(); Sync.run({ force: true }); }
+      toast(r.message || (setuju ? 'Diverifikasi.' : 'Dikembalikan.'), 'ok');
+    } });
+    if (o2.balik) o2.balik();
+  },
+  async ajukan(j, id, btn) {
+    await mutate('verifikasi.ajukan', { jenis: j, id }, { table: Verif.J[j].tb, btn, onOk: (d) => { (d.realisasi || []).forEach((row) => Store.upsert('realisasi', row)); } });
+  },
+  /** Buka lagi dialog asal ("kontrak:ID") setelah verifikasi dari dalam dialog */
+  buka(re) { const i = re.indexOf(':'), kind = re.slice(0, i), id = re.slice(i + 1); if (kind === 'kontrak' && Store.get('kontrak', id)) Pages.detailKontrak(id); }
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-vf]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const a = b.dataset.vf, j = b.dataset.vfJ, id = b.dataset.vfId, re = b.dataset.vfRe || '', mw = b.closest('.modal-wrap');
+  const tutup = mw ? () => { if (!mw.isConnected) return; const x = mw.querySelector('.modal-h [data-x]'); if (x) x.click(); else mw.remove(); } : null;
+  const balik = re ? () => Verif.buka(re) : null;
+  if (a === 'ok' || a === 'no') Verif.putus(j, id, a === 'ok', b, { tutup, balik });
+  else if (a === 'aj') { if (tutup) tutup(); Verif.ajukan(j, id, b).then(() => { if (balik) balik(); }); }
+}, true);
 
 /** v1.3.0: rekening belanja rutin (Pengaturan REKENING_RUTIN) — pola kode = awalan kode, selain itu potongan uraian */
 const Rutin = {
