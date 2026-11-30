@@ -1,8 +1,9 @@
 /* =====================================================================
-   SI-PANTAU ANGGARAN — pengadaan.js (v1.5.0)
+   SI-PANTAU ANGGARAN — pengadaan.js (v1.6.0)
    Pengadaan Barang/Jasa (sebelum Kontrak): Instruksi PPK ke Pejabat Pengadaan,
    HPS, Spesifikasi Teknis — impor Excel/Word/PDF, cetak Word/Excel/PDF, arsip.
-   v1.5.0: paket diisi Kasi/Kasubag TU (Draf → Diajukan), diverifikasi PIC (Kabid/Ka UPTD).
+   v1.5.0: paket diverifikasi PIC (Kabid/Ka UPTD).
+   v1.6.0: Staf mengisi → Diajukan ke Kasi/Kasubag TU (Verifikator) → Diteruskan ke PIC → Diverifikasi; Kasi boleh mengisi sendiri.
    ===================================================================== */
 'use strict';
 const PK = {
@@ -16,7 +17,7 @@ const PK = {
     const p = Math.round(j * r); return { sub: j, ppn: p, total: Math.round(j + p), termasuk: false };
   },
   KUALIFIKASI: ['Kecil', 'Non-Kecil'],
-  bisaUbah(p) { const sk = Store.get('subkeg', p.ID_SubKeg); return Can.role('ADMIN', 'PEJABAT') && Can.bidangOk(sk && sk.Bidang) && (!p.ID_Kontrak || Can.admin()); },
+  bisaUbah(p) { const sk = Store.get('subkeg', p.ID_SubKeg); return Can.editKontrak(sk) && (!p.ID_Kontrak || Can.admin()); },
   docs(id) { return S.t.arsip.filter((a) => a.ID_Paket === id); },
   gen(id) { return S.t.dokumen.filter((d) => d.ID_Paket === id); }
 };
@@ -34,7 +35,7 @@ Pages.add({
     const nVerif = aktif.filter((p) => !Calc.verif(p)).length;
     const belum = aktif.filter((p) => !p.ID_Kontrak).length, tanpaHps = aktif.filter((p) => !PK.items(p.ID_Paket).length).length;
     el.innerHTML = Alur.bar('pengadaan') + ph({ eyebrow: 'Persiapan Pengadaan · Sebelum Kontrak', eyebrowIc: 'gavel', title: 'Pengadaan Barang/Jasa', desc: 'Instruksi PPK kepada Pejabat Pengadaan, Harga Perkiraan Sendiri (HPS), dan Spesifikasi Teknis per paket pekerjaan, sampai paket ditautkan ke kontrak.',
-      acts: `<button class="btn" data-act="xls">${ic('download', 'sm')}Export Excel</button>` + (Can.role('ADMIN', 'PEJABAT') ? `<button class="btn gold" data-act="add">${ic('add', 'sm')}Tambah Paket</button>` : '') }) +
+      acts: `<button class="btn" data-act="xls">${ic('download', 'sm')}Export Excel</button>` + (Can.role('ADMIN', 'PEJABAT', 'STAF') ? `<button class="btn gold" data-act="add">${ic('add', 'sm')}Tambah Paket</button>` : '') }) +
       `<div class="grid g4 mb">${kpi({ l: 'Paket pengadaan aktif', i: 'gavel', v: aktif.length + ' <small>paket</small>', s: belum + ' belum berkontrak' + (nVerif ? ' · ' + chip(nVerif + ' belum diverifikasi PIC', 'warn') : '') })}${kpi({ l: 'Total pagu paket', i: 'bank', v: rpS(pagu), title: rp(pagu) })}${kpi({ l: 'Total nilai HPS', i: 'receipt', v: rpS(hps), bar: pagu ? (hps / pagu) * 100 : 0, barCls: 'gold', s: pct(pagu ? (hps / pagu) * 100 : 0) + ' dari pagu paket' })}${kpi({ l: 'Kelengkapan', i: 'checklist', gold: true, v: (aktif.length - tanpaHps) + ' <small>/ ' + aktif.length + ' ber-HPS</small>', s: tanpaHps ? chip(tanpaHps + ' paket belum ada HPS', 'warn') : chip('Semua paket ber-HPS', 'ok') })}</div>
       <div class="card mb"><div class="filters"><div class="search">${ic('search')}<input class="in" name="cari" placeholder="Cari nama paket, nomor instruksi, sub kegiatan…" value="${esc(st.cari)}"></div>${selectHtml('bidang', optBidang(), st.bidang)}${selectHtml('jenis', [['', 'Semua Jenis']].concat(Object.keys(PK.JENIS).map((k) => [k, PK.JENIS[k]])), st.jenis)}${selectHtml('status', [['', 'Semua Status']].concat(Object.keys(PK.ST).map((k) => [k, PK.ST[k][0]])), st.status)}${selectHtml('vs', [['', 'Semua verifikasi'], ['TERVERIFIKASI', 'Diverifikasi'], ['DIAJUKAN', 'Menunggu verifikasi'], ['DRAF', 'Draf'], ['DITOLAK', 'Dikembalikan']], st.vs)}</div>
       ${al.sk ? `<div class="row" style="padding:0 14px 12px;gap:8px">${skAlur ? `${chip('Sub Kegiatan aktif: ' + skAlur.Kode_SubKeg, 'gold')}<span class="mini">${esc(DpaPilih.pot(skAlur.Nama_SubKegiatan, 70))}</span><button class="btn sm ghost" data-act="semua">Tampilkan semua paket</button>` : `<button class="btn sm ghost" data-act="aktifSaja">Hanya Sub Kegiatan aktif</button>`}</div>` : ''}</div>
@@ -42,7 +43,7 @@ Pages.add({
     const draw = () => {
       const c = norm(st.cari);
       const rows = all.filter((p) => { const sk = Store.get('subkeg', p.ID_SubKeg) || {}; return (!skAlur || p.ID_SubKeg === skAlur.ID_SubKeg) && (!st.bidang || sameBidang(sk.Bidang, st.bidang)) && (!st.jenis || p.Jenis_Pengadaan === st.jenis) && (!st.status || p.Status === st.status) && (!st.vs || Verif.st(p) === st.vs) && (!c || norm([p.Nama_Paket, p.Kode_Rekening, p.Nomor_Instruksi, sk.Nama_SubKegiatan, sk.Kode_SubKeg].join(' ')).indexOf(c) > -1); }).sort(byKey('Nama_Paket'));
-      if (!rows.length) { $('#tbl').innerHTML = emptyBox(all.length ? (skAlur ? 'Sub Kegiatan aktif belum punya paket' : 'Tidak ada paket yang cocok') : 'Belum ada paket pengadaan', all.length ? (skAlur ? 'Buat paket dari tabel rekening di Perencanaan, atau tampilkan semua paket.' : 'Ubah filter.') : 'Tambah paket untuk menyusun instruksi, HPS, dan spesifikasi teknis sebelum kontrak.', !all.length && Can.role('ADMIN', 'PEJABAT') ? `<button class="btn gold mt" data-act="add">${ic('add', 'sm')}Tambah Paket</button>` : ''); return; }
+      if (!rows.length) { $('#tbl').innerHTML = emptyBox(all.length ? (skAlur ? 'Sub Kegiatan aktif belum punya paket' : 'Tidak ada paket yang cocok') : 'Belum ada paket pengadaan', all.length ? (skAlur ? 'Buat paket dari tabel rekening di Perencanaan, atau tampilkan semua paket.' : 'Ubah filter.') : 'Tambah paket untuk menyusun instruksi, HPS, dan spesifikasi teknis sebelum kontrak.', !all.length && Can.role('ADMIN', 'PEJABAT', 'STAF') ? `<button class="btn gold mt" data-act="add">${ic('add', 'sm')}Tambah Paket</button>` : ''); return; }
       $('#tbl').innerHTML = `<div class="tw"><table class="t"><thead><tr><th>Paket pekerjaan</th><th>Sub kegiatan</th><th>Jenis / metode</th><th class="n">Pagu paket (Rp)</th><th class="n">HPS / Ref. Harga (Rp)</th><th class="c">Dokumen</th><th class="c">Status</th><th></th></tr></thead><tbody>${rows.map((p) => {
         const sk = Store.get('subkeg', p.ID_SubKeg) || {}, it = PK.items(p.ID_Paket), k = p.ID_Kontrak ? Store.get('kontrak', p.ID_Kontrak) : null, lebih = num(p.Nilai_HPS) > num(p.Pagu_Paket);
         const dot = (ok, t) => `<span class="chip ${ok ? 'ok' : 'slate'}" title="${t}">${ok ? '✓' : '·'} ${t}</span>`;
@@ -256,14 +257,14 @@ Pages.formPaket = function (p, prefill) {
       ${fld({ name: 'Harga_Termasuk_PPN', label: 'Harga satuan HPS', type: 'select', value: p.Harga_Termasuk_PPN || 'TIDAK', opts: [['YA', 'Sudah termasuk PPN (HPS = Σ volume × harga)'], ['TIDAK', 'Belum termasuk PPN (HPS = Σ × (1 + PPN))']] })}
       ${fld({ name: 'Kualifikasi', label: 'Kualifikasi usaha', type: 'select', value: p.Kualifikasi, span: 's6', opts: [['', '— pilih —']].concat(PK.KUALIFIKASI.map((x) => [x, x])) })}${fld({ name: 'Ijin_Usaha', label: 'Ijin usaha', value: p.Ijin_Usaha, span: 's6', ph: 'KBLI …' })}
       ${fld({ name: 'Lokasi', label: 'Lokasi pekerjaan', value: p.Lokasi })}${fld({ name: 'Catatan', label: 'Catatan', type: 'textarea', rows: 2, value: p.Catatan })}</form>`,
-    foot: `${!baru && Can.role('ADMIN', 'PEJABAT') && !p.ID_Kontrak && (Can.verifPPK(Store.get('subkeg', p.ID_SubKeg)) || !Calc.verif(p)) ? `<button class="btn danger" data-del style="margin-right:auto">${ic('trash', 'sm')}Hapus</button>` : ''}<button class="btn" data-x>Batal</button><button class="btn" data-save="draf">${ic('save', 'sm')}Simpan draf</button><button class="btn pri" data-save="ajukan">${ic('send', 'sm')}<span>Simpan & ajukan ke PIC</span></button>` });
-  /* v1.5.0: PIC/Admin menyimpan langsung terverifikasi; Kasi menyimpan draf atau mengajukan ke PIC */
+    foot: `${!baru && Can.role('ADMIN', 'PEJABAT', 'STAF') && !p.ID_Kontrak && (Can.verifPPK(Store.get('subkeg', p.ID_SubKeg)) || !Calc.verif(p)) ? `<button class="btn danger" data-del style="margin-right:auto">${ic('trash', 'sm')}Hapus</button>` : ''}<button class="btn" data-x>Batal</button><button class="btn" data-save="draf">${ic('save', 'sm')}<span>Simpan draf</span></button><button class="btn pri" data-save="ajukan">${ic('send', 'sm')}<span>Simpan & ajukan ke PIC</span></button>` });
+  /* v1.6.0: PIC/Admin menyimpan langsung terverifikasi; Kasi meneruskan ke Kabid; Staf mengajukan ke Kasi */
   const tombolVerif = () => {
-    const skx = Store.get('subkeg', m.el.querySelector('[name=ID_SubKeg]').value), pic = Can.verifPPK(skx);
-    m.el.querySelector('[data-save=draf]').classList.toggle('hidden', pic || stLama === 'TERVERIFIKASI' || stLama === 'DIAJUKAN');
-    m.el.querySelector('[data-save=ajukan] span').textContent = pic ? 'Simpan' : stLama === 'TERVERIFIKASI' ? 'Simpan & ajukan ulang ke PIC' : 'Simpan & ajukan ke PIC';
-    m.el.querySelector('#pVerifInfo').innerHTML = !skx ? '' : pic ? `<div class="note ok mb-s">${ic('verified', 'sm')}<div>Anda PIC Sub Kegiatan ini${Can.admin() ? ' (Admin)' : ''}: paket tersimpan langsung <b>Diverifikasi</b>.</div></div>`
-      : `<div class="note info mb-s">${ic('info', 'sm')}<div>Paket diverifikasi <b>${esc(Verif.tujuan('paket', skx))}</b> sebelum dihitung.${stLama === 'TERVERIFIKASI' ? ' Paket ini sudah diverifikasi; perubahan akan diajukan ulang.' : stLama === 'DITOLAK' ? ' Paket dikembalikan' + (p.Catatan_Verifikasi ? ': ' + esc(p.Catatan_Verifikasi) : '') + '.' : ''}</div></div>`;
+    const skx = Store.get('subkeg', m.el.querySelector('[name=ID_SubKeg]').value), fi = Verif.formInfo('paket', skx, stLama, p.Catatan_Verifikasi);
+    const bD = m.el.querySelector('[data-save=draf]');
+    bD.classList.toggle('hidden', !fi.draf); bD.querySelector('span').textContent = fi.lblDraf;
+    m.el.querySelector('[data-save=ajukan] span').textContent = fi.lblAju;
+    m.el.querySelector('#pVerifInfo').innerHTML = fi.info;
   };
   tombolVerif();
   /* v1.2.1: nama paket & kode rekening dari Rincian DPA; pagu ikut terisi bila masih kosong / masih hasil pilihan sebelumnya */
@@ -298,7 +299,7 @@ Pages.formPaket = function (p, prefill) {
     const sk = Store.get('subkeg', v.ID_SubKeg), lain = S.t.pengadaan.filter((x) => x.ID_SubKeg === v.ID_SubKeg && x.ID_Paket !== p.ID_Paket && x.Status !== 'BATAL').reduce((a, x) => a + num(x.Pagu_Paket), 0);
     if (sk && lain + v.Pagu_Paket > num(sk.Pagu)) { toast(`Total pagu paket (${rp(lain + v.Pagu_Paket)}) melebihi pagu sub kegiatan (${rp(sk.Pagu)}).`, 'warn'); return; }
     const data = Object.assign({}, p, v, { Tahun: S.tahun }); delete data._pending; if (baru) delete data.ID_Paket;
-    ['Status_Verifikasi', 'Catatan_Verifikasi', 'Diajukan_Oleh', 'Tgl_Diajukan', 'Diverifikasi_Oleh', 'Tgl_Verifikasi'].forEach((x) => { delete data[x]; });
+    ['Status_Verifikasi', 'Catatan_Verifikasi', 'Diajukan_Oleh', 'Tgl_Diajukan', 'Diverifikasi_Oleh', 'Tgl_Verifikasi', 'Diteruskan_Oleh', 'Tgl_Diteruskan', 'Lewati_Verifikator'].forEach((x) => { delete data[x]; });
     const temp = Object.assign({}, data); data.ajukan = !!ajukan;
     m.close();
     mutate('pengadaan.simpan', data, { table: 'pengadaan', temp, retry: () => Pages.formPaket(baru ? null : p, v), onOk: (d) => { if (baru && d.row) App.go('#/pengadaan?id=' + d.row.ID_Paket); } });

@@ -4,9 +4,14 @@
    router hash, kalkulasi realisasi, grafik SVG, ekspor, utilitas UI.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 /** Riwayat versi frontend (terbaru di atas) — tampil di menu Profil → Riwayat Versi */
 const FE_RIWAYAT = [
+  { versi: '1.6.0', tanggal: '2026-11-30', catatan: ['Paket pengadaan, kontrak, dan progres fisik kontrak diverifikasi tiga tingkat: Staf mengisi lalu mengajukan ke Kasi/Kasubag TU (Verifikator); Kasi memeriksa lalu meneruskan ke Kabid/Ka UPTD (PIC) atau mengembalikan ke Staf; Kabid memverifikasi atau mengembalikan ke Kasi.',
+    'Staf kembali dapat menambah paket, kontrak, dan progres fisik di bidangnya (tombol Simpan draf dan Simpan & ajukan ke Kasi). Draf dan pengajuan yang dikembalikan boleh diperbaiki Staf lain di bidang yang sama.',
+    'Kasi tetap dapat mengisi sendiri; tombolnya Simpan & teruskan ke Kabid. Di menu Verifikasi Kasi memakai tombol Teruskan ke Kabid dan Kembalikan ke Staf; pengajuan yang dikembalikan Kabid muncul lagi di antrean Kasi.',
+    'Kabid dapat memverifikasi langsung pengajuan yang masih menunggu Kasi (tab Menunggu di Kasi). Riwayat mencatatnya sebagai "dilewati Kasi".',
+    'Status baru: Diteruskan ke PIC dan Dikembalikan ke Kasi. SP2D, impor DPA, dan realisasi fisik manual tidak berubah.'] },
   { versi: '1.5.0', tanggal: '2026-11-29', catatan: ['Verifikasi berjenjang Staf → Kasi/Kasubag TU → Kabid/Ka UPTD. Admin mengisi dua pejabat untuk tiap Sub Kegiatan di Perencanaan: PIC (Kabid/Ka UPTD, PPK) dan Verifikator (Kasi/Kasubag TU).',
     'Menu baru Verifikasi: daftar yang menunggu verifikasi Anda (paket, kontrak, progres fisik, SP2D, impor DPA) dengan tombol Verifikasi dan Kembalikan (alasan wajib), serta pengajuan Anda beserta statusnya. Admin juga melihat Sub Kegiatan yang belum lengkap PIC/Verifikator.',
     'Paket, kontrak, dan progres fisik diisi Kasi/Kasubag TU lalu diverifikasi Kabid/Ka UPTD. Formulir punya tombol Simpan (draf) dan Simpan & Ajukan; detail paket dan kontrak menampilkan status Draf, Diajukan, Diverifikasi, atau Dikembalikan beserta catatannya. Isian oleh Kabid/Admin langsung terverifikasi; data yang sudah diverifikasi boleh diubah lalu diajukan ulang.',
@@ -67,8 +72,9 @@ const K = {
   PRED_CHIP: { SANGAT_BERHASIL: 'info', BERHASIL: 'ok', KURANG_BERHASIL: 'warn', TIDAK_BERHASIL: 'err' },
   ST_KONTRAK: { DRAF: ['Draf', 'slate'], AKTIF: ['Aktif', 'ok'], SELESAI: ['Selesai', 'info'], PUTUS: ['Putus', 'err'], TERLAMBAT: ['Terlambat', 'err'] },
   ST_REAL: { DRAF: ['Draf', 'slate'], DIAJUKAN: ['Diajukan', 'warn'], TERVERIFIKASI: ['Diverifikasi', 'ok'], DITOLAK: ['Dikembalikan', 'err'] },
-  /** v1.5.0: status verifikasi paket, kontrak, progres, versi DPA, Sub Kegiatan */
-  ST_VERIF: { DRAF: ['Draf', 'slate'], DIAJUKAN: ['Diajukan', 'warn'], TERVERIFIKASI: ['Diverifikasi', 'ok'], DITOLAK: ['Dikembalikan', 'err'] },
+  /** v1.5.0: status verifikasi paket, kontrak, progres, versi DPA, Sub Kegiatan · v1.6.0: Diteruskan ke PIC, Dikembalikan ke Kasi */
+  ST_VERIF: { DRAF: ['Draf', 'slate'], DIAJUKAN: ['Diajukan', 'warn'], DITERUSKAN: ['Diteruskan ke PIC', 'info'], TERVERIFIKASI: ['Diverifikasi', 'ok'], DITOLAK: ['Dikembalikan', 'err'],
+    KEMBALI_KASI: ['Dikembalikan ke Kasi', 'err'] },
   /** v1.3.0 */
   ST_TL: { CEK_SP2D: ['Cek SP2D', 'err'], MENUNGGU_PENETAPAN: ['Menunggu penetapan', 'warn'], DITERIMA: ['Diterima dengan alasan', 'info'], SELESAI: ['Selesai', 'ok'] },
   VERSI: { MURNI: 'DPA Murni', PERGESERAN: 'DPA Pergeseran', PERUBAHAN: 'DPA Perubahan' },
@@ -249,10 +255,10 @@ const Can = {
   editPlan() { return Can.role('ADMIN'); },
   /** v1.5.0: impor DPA SIPD — Staf (diajukan), Pejabat, Admin */
   imporDpa() { return Can.role('ADMIN', 'PEJABAT', 'STAF'); },
-  /** v1.5.0: paket, kontrak, progres fisik diisi Pejabat (Kasi/Kabid) & Admin */
-  editKontrak(sk) { return Can.role('ADMIN', 'PEJABAT') && Can.bidangOk(sk && sk.Bidang); },
-  progres(sk) { return Can.role('ADMIN', 'PEJABAT') && Can.bidangOk(sk && sk.Bidang); },
-  hapusKontrak() { return Can.role('ADMIN', 'PEJABAT'); },
+  /** v1.6.0: paket, kontrak, progres fisik diisi Staf (→ Kasi), Pejabat, Admin — dibatasi bidang akun */
+  editKontrak(sk) { return Can.role('ADMIN', 'PEJABAT', 'STAF') && Can.bidangOk(sk && sk.Bidang); },
+  progres(sk) { return Can.role('ADMIN', 'PEJABAT', 'STAF') && Can.bidangOk(sk && sk.Bidang); },
+  hapusKontrak() { return Can.role('ADMIN', 'PEJABAT', 'STAF'); },
   inputReal(sk) { return Can.role('ADMIN', 'PEJABAT', 'STAF') && Can.bidangOk(sk && sk.Bidang); },
   /** PIC (Kabid/Ka UPTD) atau Admin: paket, kontrak, progres fisik, realisasi bulanan */
   verifReal(sk) { return !!S.me && (Can.admin() || (!!sk && !!sk.PIC_Email && norm(sk.PIC_Email) === norm(S.me.email))); },
@@ -461,9 +467,9 @@ const Calc = {
       const a = [], me = norm(S.me.email);
       if (S.me.wajibGanti) a.push({ t: 'err', i: 'key', h: 'Ganti kata sandi awal', s: 'Demi keamanan, ganti kata sandi sekarang.', go: '#/profil' });
       const mySk = S.t.subkeg.filter((s) => norm(s.PIC_Email) === me || norm(s.Verifikator_Email) === me);
-      /* v1.5.0: satu antrean verifikasi (paket, kontrak, progres, SP2D, impor DPA, realisasi) */
+      /* v1.5.0: satu antrean verifikasi (paket, kontrak, progres, SP2D, impor DPA, realisasi) · v1.6.0: termasuk yang dikembalikan PIC ke Kasi */
       const q = Verif.antrean();
-      if (q.length) a.push({ t: 'warn', i: 'verified', h: q.length + ' menunggu verifikasi Anda', s: Verif.ringkas(q), go: '#/verifikasi' });
+      if (q.length) a.push({ t: 'warn', i: 'verified', h: q.length + ' menunggu keputusan Anda', s: Verif.ringkas(q), go: '#/verifikasi' });
       const kembali = Verif.pengajuan().filter((x) => x.st === 'DITOLAK');
       if (kembali.length) a.push({ t: 'err', i: 'warn', h: kembali.length + ' pengajuan Anda dikembalikan', s: 'Perbaiki lalu ajukan ulang.', go: '#/verifikasi?tab=saya' });
       if (Can.admin()) { const kurang = Verif.skKurang(); if (kurang.length) a.push({ t: 'warn', i: 'group', h: kurang.length + ' Sub Kegiatan belum lengkap PIC/Verifikator', s: 'Isi di Perencanaan agar pengajuan dapat diverifikasi.', go: '#/verifikasi?tab=admin' }); }
@@ -484,32 +490,62 @@ const Calc = {
 };
 
 /* =====================================================================
-   v1.5.0 VERIFIKASI BERJENJANG — Staf → Kasi/Kasubag TU → Kabid/Ka UPTD
-   PIC (Kabid/Ka UPTD) memverifikasi paket, kontrak, progres fisik, realisasi bulanan.
-   Verifikator (Kasi/Kasubag TU) atau PIC memverifikasi SP2D & impor DPA. Admin selalu boleh.
+   v1.5.0 / v1.6.0 VERIFIKASI BERJENJANG — Staf → Kasi/Kasubag TU → Kabid/Ka UPTD
+   Paket, kontrak, progres fisik (tiga tingkat, v1.6.0):
+     Draf → Diajukan (menunggu Kasi) → Diteruskan ke PIC (menunggu Kabid) → Diverifikasi.
+     Kasi mengembalikan → Dikembalikan (ke Staf); Kabid mengembalikan → Dikembalikan ke Kasi.
+     Kabid boleh memverifikasi langsung yang masih menunggu Kasi ("dilewati Kasi"). Admin selalu boleh.
+   SP2D & impor DPA (dua tingkat): Verifikator (Kasi) atau PIC memverifikasi. Realisasi bulanan: PIC.
    Tombol [data-vf="ok|no|aj"][data-vf-j][data-vf-id] ditangani di mana pun (modal maupun halaman).
    ===================================================================== */
 const Verif = {
   J: {
-    paket: { label: 'Paket pengadaan', tb: 'pengadaan', key: 'ID_Paket', icon: 'gavel', siapa: 'PIC' },
-    kontrak: { label: 'Kontrak', tb: 'kontrak', key: 'ID_Kontrak', icon: 'kontrak', siapa: 'PIC' },
-    progres: { label: 'Progres fisik', tb: 'progresKontrak', key: 'ID', icon: 'trend', siapa: 'PIC' },
-    sp2d: { label: 'SP2D', tb: 'sp2d', key: 'ID_SP2D', icon: 'receipt', siapa: 'Verifikator/PIC' },
-    dpa: { label: 'Impor DPA', tb: 'versiAnggaran', key: 'ID_Versi', icon: 'upload', siapa: 'Verifikator/PIC' },
-    realisasi: { label: 'Realisasi bulanan', tb: 'realisasi', key: 'ID', icon: 'review', siapa: 'PIC' }
+    paket: { label: 'Paket pengadaan', tb: 'pengadaan', key: 'ID_Paket', icon: 'gavel' },
+    kontrak: { label: 'Kontrak', tb: 'kontrak', key: 'ID_Kontrak', icon: 'kontrak' },
+    progres: { label: 'Progres fisik', tb: 'progresKontrak', key: 'ID', icon: 'trend' },
+    sp2d: { label: 'SP2D', tb: 'sp2d', key: 'ID_SP2D', icon: 'receipt' },
+    dpa: { label: 'Impor DPA', tb: 'versiAnggaran', key: 'ID_Versi', icon: 'upload' },
+    realisasi: { label: 'Realisasi bulanan', tb: 'realisasi', key: 'ID', icon: 'review' }
   },
+  /** v1.6.0: paket, kontrak, progres memakai alur tiga tingkat */
+  tiga(j) { return j === 'paket' || j === 'kontrak' || j === 'progres'; },
   st(o) { return (o && o.Status_Verifikasi) || 'TERVERIFIKASI'; },
   /** Chip status (kosong bila sudah diverifikasi) */
   chip(o) { const s = Verif.st(o); return s === 'TERVERIFIKASI' ? '' : stChip(K.ST_VERIF, s); },
   sk(o) { return o ? Store.get('subkeg', o.ID_SubKeg) || null : null; },
+  /** Kedudukan pengguna terhadap Sub Kegiatan: pic (PIC atau Admin), ver (Verifikator), admin */
+  peran(sk) { const me = S.me ? norm(S.me.email) : ''; return { pic: Can.verifPPK(sk), ver: !!sk && !!sk.Verifikator_Email && norm(sk.Verifikator_Email) === me, admin: Can.admin() }; },
+  /** Tahap pengajuan: 'kasi' (menunggu Verifikator), 'pic' (menunggu PIC), 'keu' (SP2D/DPA/realisasi menunggu), '' (selesai/draf) */
+  tahap(j, st) { if (!Verif.tiga(j)) return st === 'DIAJUKAN' ? 'keu' : ''; return st === 'DIAJUKAN' || st === 'KEMBALI_KASI' ? 'kasi' : st === 'DITERUSKAN' ? 'pic' : ''; },
+  menunggu(x) { return !!Verif.tahap(x.j, x.st); },
+  /** SP2D, impor DPA, realisasi: siapa boleh memverifikasi (dua tingkat) */
   boleh(j, o) { const sk = Verif.sk(o); return !!S.me && !S.me.darurat && (j === 'sp2d' || j === 'dpa' ? Can.verifKeu(sk) : Can.verifPPK(sk)); },
-  /** Nama verifikator yang dituju (untuk teks "diajukan ke …") */
-  tujuan(j, sk) {
-    if (!sk) return 'PIC';
+  /** Tombol putusan untuk pengguna ini: { ok, no, langsung } atau null */
+  aksi(j, o) {
+    if (!S.me || S.me.darurat || !o || String(o[Verif.J[j].key] || '').startsWith('tmp-')) return null;
+    const st = Verif.item(j, o).st, t = Verif.tahap(j, st);
+    if (!t) return null;
+    if (t === 'keu') return Verif.boleh(j, o) ? { ok: 'Verifikasi', no: 'Kembalikan' } : null;
+    const p = Verif.peran(Verif.sk(o));
+    if (t === 'kasi') {
+      if (p.ver && p.pic) return { ok: 'Verifikasi', no: 'Kembalikan ke Staf' };
+      if (p.ver) return { ok: 'Teruskan ke Kabid', no: 'Kembalikan ke Staf', kasi: true };
+      if (p.admin) return { ok: 'Verifikasi langsung', no: 'Kembalikan ke Staf', langsung: true };
+      if (p.pic) return { ok: 'Verifikasi langsung', no: '', langsung: true };
+      return null;
+    }
+    return p.pic ? { ok: 'Verifikasi', no: 'Kembalikan ke Kasi' } : null;
+  },
+  /** Nama pihak yang sedang ditunggu (untuk teks "menunggu …") */
+  tujuan(j, sk, st) {
+    if (!sk) return 'Admin';
     const pic = sk.PIC_Email ? Store.nama(sk.PIC_Email) : '', ver = sk.Verifikator_Email ? Store.nama(sk.Verifikator_Email) : '';
     if (j === 'sp2d' || j === 'dpa') return ver ? 'Verifikator ' + ver + (pic ? ' atau PIC ' + pic : '') : pic ? 'PIC ' + pic : 'Admin (PIC & Verifikator belum diisi)';
-    return pic ? 'PIC ' + pic : 'Admin (PIC belum diisi)';
+    if (j === 'realisasi' || st === 'DITERUSKAN') return pic ? 'PIC ' + pic : 'Admin (PIC belum diisi)';
+    return ver ? 'Verifikator ' + ver : pic ? 'PIC ' + pic + ' (Verifikator belum diisi)' : 'Admin (PIC & Verifikator belum diisi)';
   },
+  /** Label tombol Ajukan / Simpan & ajukan menurut kedudukan pengguna */
+  labelAjukan(sk) { const p = Verif.peran(sk); return p.pic ? 'Verifikasi' : p.ver ? 'Teruskan ke Kabid' : 'Ajukan ke Kasi'; },
   item(j, o) {
     const sk = Verif.sk(o), x = { j, o, sk, id: o[Verif.J[j].key], st: '', judul: '', sub: '', oleh: '', tgl: '', go: '' };
     if (j === 'paket') Object.assign(x, { st: Verif.st(o), judul: o.Nama_Paket, sub: 'Pagu ' + rp(o.Pagu_Paket) + (num(o.Nilai_HPS) ? ' · HPS ' + rp(o.Nilai_HPS) : '') + ' · ' + (o.Metode || 'metode belum diisi'), oleh: o.Diajukan_Oleh || o.Oleh, tgl: o.Tgl_Diajukan || o.Diperbarui, go: '#/pengadaan?id=' + o.ID_Paket });
@@ -519,6 +555,8 @@ const Verif = {
     else if (j === 'dpa') Object.assign(x, { st: o.Status === 'USULAN' ? 'DIAJUKAN' : o.Status === 'DITOLAK' ? 'DITOLAK' : Verif.st(o), judul: (K.VERSI[o.Jenis] || 'DPA') + ' ' + (o.Kode_SubKeg || ''), sub: 'Pagu ' + rp(o.Pagu) + (o.Pagu_Sebelum !== '' && o.Pagu_Sebelum != null ? ' (sebelum ' + rp(o.Pagu_Sebelum) + ')' : '') + ' · ditetapkan ' + tgl(o.Tgl_Penetapan) + ' · ' + num(o.Jumlah_Rincian) + ' item', oleh: o.Diimpor_Oleh, tgl: o.Tgl_Impor, go: '#/perencanaan?sk=' + o.ID_SubKeg });
     else if (j === 'realisasi') Object.assign(x, { st: o.Status, judul: K.BULAN[o.Bulan - 1] + ' · fisik ' + pct(num(o.Realisasi_Fisik)), sub: o.Uraian || '', oleh: o.Diinput_Oleh, tgl: o.Tgl_Input, go: '#/realisasi?sk=' + o.ID_SubKeg });
     x.catatan = o.Catatan_Verifikasi || '';
+    x.terus = o.Diteruskan_Oleh || '';
+    x.lewati = o.Lewati_Verifikator === 'YA';
     return x;
   },
   semua() {
@@ -529,40 +567,60 @@ const Verif = {
       S.t.progresKontrak.forEach((o) => out.push(Verif.item('progres', o)));
       S.t.sp2d.forEach((o) => out.push(Verif.item('sp2d', o)));
       S.t.versiAnggaran.filter((v) => v.Status === 'USULAN' || v.Status === 'DITOLAK').forEach((o) => out.push(Verif.item('dpa', o)));
-      const pgTunggu = {}; S.t.progresKontrak.forEach((p) => { if (Verif.st(p) === 'DIAJUKAN') pgTunggu[p.ID_SubKeg + '|' + p.Bulan] = 1; });
+      const pgTunggu = {}; S.t.progresKontrak.forEach((p) => { if (Verif.tahap('progres', Verif.st(p))) pgTunggu[p.ID_SubKeg + '|' + p.Bulan] = 1; });
       S.t.realisasi.filter((r) => r.Status === 'DIAJUKAN' && !(r.Uraian === 'Dibuat otomatis dari progres kontrak' && pgTunggu[r.ID_SubKeg + '|' + r.Bulan]) && r.Uraian !== 'Dibuat otomatis dari SP2D')
         .forEach((o) => out.push(Verif.item('realisasi', o)));
       return out;
     });
   },
-  /** Menunggu verifikasi saya */
-  antrean() { return Calc.memo('vf_antre', () => Verif.semua().filter((x) => x.st === 'DIAJUKAN' && Verif.boleh(x.j, x.o) && !String(x.id || '').startsWith('tmp-'))); },
-  /** Pengajuan saya yang belum diverifikasi (Draf, Diajukan, Dikembalikan) */
+  /** Menunggu keputusan saya (Kasi: Diajukan & Dikembalikan ke Kasi; Kabid: Diteruskan ke PIC; Admin: semua) */
+  antrean() { return Calc.memo('vf_antre', () => Verif.semua().filter((x) => { const a = Verif.aksi(x.j, x.o); return !!a && (!a.langsung || Can.admin()); })); },
+  /** v1.6.0: masih di meja Kasi tetapi boleh diverifikasi langsung oleh saya (PIC) */
+  langsung() { return Calc.memo('vf_langsung', () => Can.admin() ? [] : Verif.semua().filter((x) => { const a = Verif.aksi(x.j, x.o); return !!a && !!a.langsung; })); },
+  /** Pengajuan saya yang belum diverifikasi */
   pengajuan() {
     if (!S.me) return [];
     const me = norm(S.me.email);
-    return Calc.memo('vf_saya', () => Verif.semua().filter((x) => ['DRAF', 'DIAJUKAN', 'DITOLAK'].indexOf(x.st) > -1 && norm(x.oleh) === me));
+    return Calc.memo('vf_saya', () => Verif.semua().filter((x) => ['DRAF', 'DIAJUKAN', 'DITERUSKAN', 'DITOLAK', 'KEMBALI_KASI'].indexOf(x.st) > -1 && norm(x.oleh) === me));
   },
   ringkas(q) { const n = {}; q.forEach((x) => { n[x.j] = (n[x.j] || 0) + 1; }); return Object.keys(n).map((j) => { const l = Verif.J[j].label; return n[j] + ' ' + (/^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1)); }).join(' · '); },
   /** Sub Kegiatan yang PIC atau Verifikatornya belum diisi, atau keduanya orang yang sama (sisa migrasi bila atasan PIC lama tidak terdaftar) */
   kurang(s) { return !s.PIC_Email || !s.Verifikator_Email || norm(s.PIC_Email) === norm(s.Verifikator_Email); },
   skKurang() { return S.t.subkeg.filter((s) => Verif.kurang(s)); },
-  /** Banner status untuk detail paket/kontrak: status, pengaju, catatan, dan tombol yang berlaku */
+  /** Kalimat status (dipakai banner & tabel) */
+  teks(x) {
+    const o = x.o, st = x.st, nm = (e) => esc(Store.nama(e));
+    if (st === 'TERVERIFIKASI') return 'Diverifikasi' + (o.Diverifikasi_Oleh && !/^MIGRASI/.test(o.Diverifikasi_Oleh) ? ' oleh ' + nm(o.Diverifikasi_Oleh) : '') + (x.lewati ? ' (verifikasi langsung, dilewati Kasi)' : '') + (o.Tgl_Verifikasi ? ' · ' + esc(String(o.Tgl_Verifikasi).slice(0, 10)) : '') + '. Dihitung di dasbor.';
+    if (st === 'DIAJUKAN') return 'Diajukan' + (x.oleh ? ' oleh ' + nm(x.oleh) : '') + ', menunggu ' + (Verif.tiga(x.j) ? 'pemeriksaan ' : 'verifikasi ') + esc(Verif.tujuan(x.j, x.sk, st)) + '. Belum dihitung di dasbor.';
+    if (st === 'DITERUSKAN') return 'Diteruskan' + (x.terus ? ' oleh ' + nm(x.terus) : '') + (x.oleh && norm(x.oleh) !== norm(x.terus) ? ' (diajukan ' + nm(x.oleh) + ')' : '') + ', menunggu verifikasi ' + esc(Verif.tujuan(x.j, x.sk, st)) + '. Belum dihitung di dasbor.';
+    if (st === 'KEMBALI_KASI') return 'Dikembalikan' + (o.Diverifikasi_Oleh ? ' oleh ' + nm(o.Diverifikasi_Oleh) : '') + ' ke ' + esc(Verif.tujuan(x.j, x.sk, 'DIAJUKAN')) + '. Kasi memperbaiki lalu meneruskan lagi, atau mengembalikan ke Staf.';
+    if (st === 'DITOLAK') return 'Dikembalikan' + (o.Diverifikasi_Oleh ? ' oleh ' + nm(o.Diverifikasi_Oleh) : '') + '. Perbaiki lalu ajukan ulang.';
+    return 'Draf — belum diajukan, belum dihitung di dasbor.';
+  },
+  /** Banner status untuk detail paket/kontrak/progres: status, pengaju, catatan, dan tombol yang berlaku */
   banner(j, o, bisaUbah, re) {
     if (!o || String(o[Verif.J[j].key] || '').startsWith('tmp-')) return '';
-    const x = Verif.item(j, o), st = x.st, sk = x.sk, ra = re ? ` data-vf-re="${esc(re)}"` : '';
-    const tombol = (st === 'DIAJUKAN' && Verif.boleh(j, o) ? `<button class="btn sm pri" data-vf="ok" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('check', 'sm')}Verifikasi</button><button class="btn sm danger" data-vf="no" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>Kembalikan</button>` : '') +
-      ((st === 'DRAF' || st === 'DITOLAK') && bisaUbah && (j === 'paket' || j === 'kontrak') ? `<button class="btn sm gold" data-vf="aj" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('send', 'sm')}Ajukan ke PIC</button>` : '');
-    const teks = st === 'TERVERIFIKASI' ? 'Diverifikasi' + (o.Diverifikasi_Oleh && !/^MIGRASI/.test(o.Diverifikasi_Oleh) ? ' oleh ' + esc(Store.nama(o.Diverifikasi_Oleh)) : '') + (o.Tgl_Verifikasi ? ' · ' + esc(String(o.Tgl_Verifikasi).slice(0, 10)) : '') + '. Dihitung di dasbor.'
-      : st === 'DIAJUKAN' ? 'Diajukan' + (x.oleh ? ' oleh ' + esc(Store.nama(x.oleh)) : '') + ', menunggu verifikasi ' + esc(Verif.tujuan(j, sk)) + '. Belum dihitung di dasbor.'
-      : st === 'DITOLAK' ? 'Dikembalikan' + (o.Diverifikasi_Oleh ? ' oleh ' + esc(Store.nama(o.Diverifikasi_Oleh)) : '') + '. Perbaiki lalu ajukan ulang.'
-      : 'Draf — belum diajukan, belum dihitung di dasbor.';
-    const tone = st === 'TERVERIFIKASI' ? 'ok' : st === 'DITOLAK' ? 'err' : st === 'DIAJUKAN' ? 'warn' : 'info';
-    return `<div class="note ${tone} mb-s" data-vf-banner="${j}">${ic(st === 'TERVERIFIKASI' ? 'check' : st === 'DITOLAK' ? 'warn' : 'info', 'sm')}<div style="flex:1"><b>${esc((K.ST_VERIF[st] || [st])[0])}</b> · ${teks}${x.catatan ? `<div class="mt-s"><b>Catatan verifikator:</b> ${esc(x.catatan)}</div>` : ''}${tombol ? `<div class="row mt-s">${tombol}</div>` : ''}</div></div>`;
+    const x = Verif.item(j, o), st = x.st, ra = re ? ` data-vf-re="${esc(re)}"` : '', a = Verif.aksi(j, o);
+    const tombol = (a ? `<button class="btn sm pri" data-vf="ok" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('check', 'sm')}${esc(a.ok)}</button>` + (a.no ? `<button class="btn sm danger" data-vf="no" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${esc(a.no)}</button>` : '') : '') +
+      ((st === 'DRAF' || st === 'DITOLAK') && bisaUbah && (j === 'paket' || j === 'kontrak') ? `<button class="btn sm gold" data-vf="aj" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('send', 'sm')}${esc(Verif.labelAjukan(x.sk))}</button>` : '');
+    const tone = st === 'TERVERIFIKASI' ? 'ok' : st === 'DITOLAK' || st === 'KEMBALI_KASI' ? 'err' : st === 'DIAJUKAN' ? 'warn' : 'info';
+    return `<div class="note ${tone} mb-s" data-vf-banner="${j}">${ic(st === 'TERVERIFIKASI' ? 'check' : tone === 'err' ? 'warn' : 'info', 'sm')}<div style="flex:1"><b>${esc((K.ST_VERIF[st] || [st])[0])}</b> · ${Verif.teks(x)}${x.catatan ? `<div class="mt-s"><b>Catatan ${st === 'KEMBALI_KASI' ? 'PIC' : 'pemeriksa'}:</b> ${esc(x.catatan)}</div>` : ''}${tombol ? `<div class="row mt-s">${tombol}</div>` : ''}</div></div>`;
   },
-  alasan(judul) {
+  /** v1.6.0: tombol & keterangan formulir paket/kontrak menurut kedudukan pengguna (Staf → Kasi → Kabid) */
+  formInfo(j, skx, stLama, catatan) {
+    const p = Verif.peran(skx), nama = j === 'paket' ? 'Paket' : 'Kontrak', ulang = stLama === 'TERVERIFIKASI' || stLama === 'DITERUSKAN';
+    const r = { draf: !!skx && !p.pic && !ulang, lblDraf: stLama === 'DIAJUKAN' || stLama === 'KEMBALI_KASI' ? 'Simpan' : 'Simpan draf', info: '' };
+    r.lblAju = p.pic ? 'Simpan ' + nama : p.ver ? (ulang ? 'Simpan & teruskan ulang ke Kabid' : 'Simpan & teruskan ke Kabid') : (ulang ? 'Simpan & ajukan ulang ke Kasi' : 'Simpan & ajukan ke Kasi');
+    if (!skx) return r;
+    const kembali = (stLama === 'DITOLAK' || stLama === 'KEMBALI_KASI') ? ` ${nama} ini dikembalikan${catatan ? ': ' + esc(catatan) : ''}. Perbaiki lalu ${p.ver ? 'teruskan lagi' : 'ajukan ulang'}.` : '';
+    if (p.pic) r.info = `<div class="note ok mb-s">${ic('verified', 'sm')}<div>Anda PIC Sub Kegiatan ini${Can.admin() ? ' (Admin)' : ''}: ${nama.toLowerCase()} tersimpan langsung <b>Diverifikasi</b> dan dihitung di dasbor.${Verif.tahap(j, stLama) === 'kasi' && !p.ver ? ' Pengajuan ini masih menunggu Kasi; menyimpan berarti memverifikasi langsung (tercatat "dilewati Kasi").' : ''}</div></div>`;
+    else if (p.ver) r.info = `<div class="note info mb-s">${ic('info', 'sm')}<div>Anda Verifikator Sub Kegiatan ini: ${nama.toLowerCase()} diteruskan ke <b>${esc(Verif.tujuan(j, skx, 'DITERUSKAN'))}</b> untuk diverifikasi sebelum dihitung.${stLama === 'TERVERIFIKASI' ? ' Data ini sudah diverifikasi; perubahan diteruskan ulang dan tidak dihitung sampai diverifikasi lagi.' : ''}${kembali}</div></div>`;
+    else r.info = `<div class="note info mb-s">${ic('info', 'sm')}<div>Alur: diperiksa <b>${esc(Verif.tujuan(j, skx, 'DIAJUKAN'))}</b>, lalu diverifikasi <b>${esc(Verif.tujuan(j, skx, 'DITERUSKAN'))}</b> sebelum dihitung di dasbor.${ulang ? ' Perubahan akan diajukan ulang ke Kasi.' : ''}${kembali}</div></div>`;
+    return r;
+  },
+  alasan(judul, kepada) {
     return new Promise((res) => {
-      const m = modal({ title: 'Kembalikan · ' + judul, size: 'sm', body: fld({ name: 'c', label: 'Alasan pengembalian (dibaca pengaju)', type: 'textarea', rows: 3, req: true, ph: 'mis. Nilai HPS belum sesuai survei harga' }),
+      const m = modal({ title: 'Kembalikan · ' + judul, size: 'sm', body: fld({ name: 'c', label: 'Alasan pengembalian (dibaca ' + (kepada || 'pengaju') + ')', type: 'textarea', rows: 3, req: true, ph: 'mis. Nilai HPS belum sesuai survei harga' }),
         foot: '<button class="btn" data-x>Batal</button><button class="btn danger" data-y>Kembalikan</button>' });
       let selesai = false;
       m.el.querySelector('[data-y]').onclick = () => { const v = m.el.querySelector('[name=c]').value.trim(); if (!v) { toast('Tulis alasan pengembalian.', 'warn'); return; } selesai = true; m.close(); res(v); };
@@ -575,7 +633,7 @@ const Verif = {
     const cfg = Verif.J[j], o = Store.get(cfg.tb, id); if (!o) { toast('Data tidak ditemukan. Muat ulang halaman.', 'warn'); return; }
     const x = Verif.item(j, o);
     let catatan = '';
-    if (!setuju) { catatan = await Verif.alasan(x.judul); if (catatan == null) return; }
+    if (!setuju) { catatan = await Verif.alasan(x.judul, Verif.tiga(j) ? (x.st === 'DITERUSKAN' ? 'Kasi / Verifikator' : 'Staf / pengaju') : 'pengaju'); if (catatan == null) return; }
     else if (j === 'dpa' && !(await confirmBox(`Terapkan <b>${esc(x.judul)}</b>? Rincian dan pagu versi ini menjadi aktif; versi sebelumnya diarsipkan.`, { ok: 'Verifikasi & terapkan' }))) return;
     if (o2.tutup) o2.tutup();
     const aksi = j === 'sp2d' ? ['sp2d.verifikasi', { ID_SP2D: id, setuju, catatan }] : j === 'realisasi' ? ['realisasi.verifikasi', { ID: id, setuju, catatan }] : ['verifikasi.putus', { jenis: j, id, setuju, catatan }];
