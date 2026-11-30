@@ -4,9 +4,13 @@
    router hash, kalkulasi realisasi, grafik SVG, ekspor, utilitas UI.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 /** Riwayat versi frontend (terbaru di atas) — tampil di menu Profil → Riwayat Versi */
 const FE_RIWAYAT = [
+  { versi: '1.6.1', tanggal: '2026-11-30', catatan: ['Pejabat penanda tangan dokumen diatur Admin di Pengaturan → Umum: PPK (Nama, NIP, Jabatan) dan Pejabat Pengadaan (Nama, NIP, Jabatan). Tidak perlu akun pengguna; perubahan tercatat di log audit.',
+    'Formulir Instruksi PPK tidak lagi memilih PPK dan Pejabat Pengadaan per paket; penanda tangan ditampilkan dari Pengaturan. Semua dokumen (Instruksi, SPK, Surat Perjanjian, BAST, Kuitansi, dan lainnya) memakai isian ini.',
+    'Nama Pejabat Pengadaan hanya diisikan ke dokumen bila pelaksana pemilihan Pejabat Pengadaan. Paket Pokja Pemilihan tetap ditujukan ke UKPBJ (Pengaturan → Tujuan surat ke UKPBJ); paket yang dilaksanakan PPK sendiri tidak memuat Pejabat Pengadaan.',
+    'Label "PIC (PPK)" diganti "PIC (Kabid/Ka UPTD)": verifikasi di aplikasi oleh Kabid/Ka UPTD berbeda dari penandatanganan dokumen sebagai PPK.'] },
   { versi: '1.6.0', tanggal: '2026-11-30', catatan: ['Paket pengadaan, kontrak, dan progres fisik kontrak diverifikasi tiga tingkat: Staf mengisi lalu mengajukan ke Kasi/Kasubag TU (Verifikator); Kasi memeriksa lalu meneruskan ke Kabid/Ka UPTD (PIC) atau mengembalikan ke Staf; Kabid memverifikasi atau mengembalikan ke Kasi.',
     'Staf kembali dapat menambah paket, kontrak, dan progres fisik di bidangnya (tombol Simpan draf dan Simpan & ajukan ke Kasi). Draf dan pengajuan yang dikembalikan boleh diperbaiki Staf lain di bidang yang sama.',
     'Kasi tetap dapat mengisi sendiri; tombolnya Simpan & teruskan ke Kabid. Di menu Verifikasi Kasi memakai tombol Teruskan ke Kabid dan Kembalikan ke Staf; pengajuan yang dikembalikan Kabid muncul lagi di antrean Kasi.',
@@ -1377,6 +1381,12 @@ const Aturan = {
   pelaksanaEfektif(p) {
     const pilih = String((p && p.Pelaksana_Pemilihan) || '').toUpperCase(); if (K.PELAKSANA[pilih]) return pilih;
     const a = this.pelaksana(p); return (a && a.kode) || '';
+  },
+  /** v1.6.1: pejabat penanda tangan dari Pengaturan. Pejabat Pengadaan hanya bila pelaksana pemilihan Pejabat Pengadaan (atau belum pasti). */
+  ttd(p) {
+    const s = S.settings || {}, pel = p ? this.pelaksanaEfektif(p) : '', perluPP = ['', 'PP'].indexOf(pel) > -1;
+    const o = (a) => ({ Nama: String(s[a + '_NAMA'] || '').trim(), NIP: String(s[a + '_NIP'] || '').trim(), Jabatan: String(s[a + '_JABATAN'] || '').trim() });
+    return { ppk: o('PPK'), pp: perluPP ? o('PP') : { Nama: '', NIP: '', Jabatan: '' }, perluPP, pel };
   },
   /** v1.2.9: tujuan surat Instruksi PPK ({{KEPADA}}) */
   kepadaInstruksi(p) {

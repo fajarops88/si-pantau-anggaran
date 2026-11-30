@@ -68,7 +68,7 @@ Pages.add({
 });
 
 /* =====================================================================
-   1b. VERIFIKASI (v1.5.0, v1.6.0) — Staf → Kasi/Kasubag TU (Verifikator) → Kabid/Ka UPTD (PIC · PPK)
+   1b. VERIFIKASI (v1.5.0, v1.6.0) — Staf → Kasi/Kasubag TU (Verifikator) → Kabid/Ka UPTD (PIC)
    ===================================================================== */
 Pages.add({
   id: 'verifikasi', title: 'Verifikasi', icon: 'verified', nav: true, group: 'Menu Utama', short: 'Verifikasi', after: 'dashboard',
@@ -100,7 +100,7 @@ Pages.add({
       desc: 'Paket, kontrak, dan progres fisik melewati tiga tingkat: Staf mengajukan, Kasi memeriksa lalu meneruskan, Kabid memverifikasi. Hanya data yang sudah diverifikasi yang dihitung di dasbor, laporan, dan Halaman Progres.' }) +
       `<ol class="jenjang" data-jenjang>${J('staf', 'Staf', 'Isi paket, kontrak, progres fisik → ajukan ke Kasi. Catat SP2D, unggah arsip, impor DPA SIPD-RI → diajukan', 'arr')}
         ${J('ver', 'Kasi / Kasubag TU UPTD · Verifikator', 'Periksa isian Staf → teruskan ke Kabid atau kembalikan ke Staf; boleh mengisi sendiri. Verifikasi SP2D & impor DPA', 'arr')}
-        ${J('pic', 'Kabid / Ka UPTD · PIC (PPK)', 'Verifikasi atau kembalikan ke Kasi; boleh verifikasi langsung yang masih menunggu Kasi. Checklist audit, evaluasi triwulan, tindak lanjut pagu')}
+        ${J('pic', 'Kabid / Ka UPTD · PIC', 'Verifikasi atau kembalikan ke Kasi; boleh verifikasi langsung yang masih menunggu Kasi. Checklist audit, evaluasi triwulan, tindak lanjut pagu')}
         ${J('program', 'Program', 'Memantau semua kegiatan', 'mon')}</ol>
       <div class="grid g4 mb">${kpi({ l: 'Menunggu keputusan saya', i: 'verified', gold: true, v: antre.length, s: antre.length ? esc(Verif.ringkas(antre)) + (kembaliKasi ? ' · ' + kembaliKasi + ' dikembalikan Kabid' : '') : 'Tidak ada antrean' })}
         ${kpi({ l: 'Pengajuan saya diproses', i: 'send', v: saya.filter((x) => x.st === 'DIAJUKAN' || x.st === 'DITERUSKAN').length, s: saya.filter((x) => x.st === 'DRAF').length + ' draf belum diajukan' })}
@@ -152,7 +152,7 @@ Pages.add({
   admin(st, kurang) {
     const list = (st.kurang ? kurang : S.t.subkeg).slice().sort(byKey('Kode_SubKeg'));
     const saran = (s) => { const v = s.Verifikator_Email ? Store.user(s.Verifikator_Email) : null; const a = v && v.Atasan_Email ? Store.user(v.Atasan_Email) : null; return !s.PIC_Email && a ? 'Saran PIC: ' + a.Nama + ' (atasan Verifikator)' : ''; };
-    return `<div class="card-b" style="padding-bottom:0"><div class="note info">${ic('info', 'sm')}<div>Isi <b>PIC</b> (Kabid/Ka UPTD · PPK) dan <b>Verifikator</b> (Kasi/Kasubag TU UPTD, bawahan langsung PIC) di setiap Sub Kegiatan. Tanpa keduanya, pengajuan hanya bisa diverifikasi Admin. Bila setelah migrasi PIC dan Verifikator masih orang yang sama (atasan PIC lama belum terdaftar), daftarkan Kabid/Ka UPTD-nya lalu atur ulang.</div></div>
+    return `<div class="card-b" style="padding-bottom:0"><div class="note info">${ic('info', 'sm')}<div>Isi <b>PIC</b> (Kabid/Ka UPTD) dan <b>Verifikator</b> (Kasi/Kasubag TU UPTD, bawahan langsung PIC) di setiap Sub Kegiatan. Tanpa keduanya, pengajuan hanya bisa diverifikasi Admin. Bila setelah migrasi PIC dan Verifikator masih orang yang sama (atasan PIC lama belum terdaftar), daftarkan Kabid/Ka UPTD-nya lalu atur ulang.</div></div>
       <label class="check mt-s"><input type="checkbox" name="kurang" ${st.kurang ? 'checked' : ''}> Hanya yang belum lengkap atau PIC = Verifikator (${kurang.length})</label></div>
       ${list.length ? `<div class="tw mt-s"><table class="t" data-vf-admin><thead><tr><th>Kode</th><th>Sub Kegiatan</th><th>Bidang</th><th>PIC (Kabid/Ka UPTD)</th><th>Verifikator (Kasi/Kasubag TU)</th><th></th></tr></thead><tbody>${list.map((s) => `<tr><td class="mono">${esc(s.Kode_SubKeg)}</td><td style="min-width:220px"><b>${esc(s.Nama_SubKegiatan)}</b>${Verif.chip(s) ? ' ' + Verif.chip(s) : ''}</td><td>${esc(s.Bidang || '-')}</td>
         <td>${s.PIC_Email ? esc(Store.nama(s.PIC_Email)) : chip('belum diisi', 'warn')}${saran(s) ? `<span class="sub">${esc(saran(s))}</span>` : ''}</td><td>${s.Verifikator_Email ? esc(Store.nama(s.Verifikator_Email)) + (norm(s.Verifikator_Email) === norm(s.PIC_Email) ? ' ' + chip('sama dengan PIC', 'warn') : '') : chip('belum diisi', 'warn')}</td>
@@ -406,7 +406,7 @@ Pages.formSubkeg = function (s, prefill) {
       <div class="sect">Target & Anggaran</div>
       ${fld({ name: 'Indikator', label: 'Indikator Kinerja', value: s.Indikator, span: 's6', type: 'textarea', rows: 2 })}${fld({ name: 'Target', label: 'Target', value: s.Target, span: 's3', type: 'num' })}${fld({ name: 'Satuan', label: 'Satuan', value: s.Satuan, span: 's3', ph: 'Paket / Unit / Dokumen' })}
       ${fld({ name: 'Pagu', label: 'Pagu Anggaran', value: s.Pagu, span: 's6', type: 'rp', req: true, ro: !!s.ID_Versi, hint: s.ID_Versi ? 'Mengikuti ' + esc(K.VERSI[s.Jenis_Versi] || 'DPA') + ' yang diimpor. Ubah lewat impor DPA Pergeseran/Perubahan.' : '' })}${fld({ name: 'Sumber_Dana', label: 'Sumber Dana', value: s.Sumber_Dana, span: 's6' })}
-      ${fld({ name: 'Bidang', label: 'Bidang Pengampu', value: s.Bidang, span: 's6', type: 'select', opts: optBidang('— pilih —'), req: true })}${fld({ name: 'PIC_Email', label: 'PIC · PPK (Kabid / Ka UPTD)', value: s.PIC_Email, span: 's6', type: 'select', opts: pejabatOpts(), hint: 'Memverifikasi paket pengadaan, kontrak, dan progres fisik; boleh juga memverifikasi SP2D dan impor DPA.' })}
+      ${fld({ name: 'Bidang', label: 'Bidang Pengampu', value: s.Bidang, span: 's6', type: 'select', opts: optBidang('— pilih —'), req: true })}${fld({ name: 'PIC_Email', label: 'PIC (Kabid / Ka UPTD)', value: s.PIC_Email, span: 's6', type: 'select', opts: pejabatOpts(), hint: 'Memverifikasi paket pengadaan, kontrak, dan progres fisik; boleh juga memverifikasi SP2D dan impor DPA.' })}
       ${fld({ name: 'Verifikator_Email', label: 'Verifikator (Kasi / Kasubag TU UPTD)', value: s.Verifikator_Email, span: 's6', type: 'select', opts: pejabatOpts(), hint: 'Memverifikasi SP2D dan impor DPA; mengisi paket, kontrak, dan progres fisik untuk diverifikasi PIC.' })}<div class="f s6"></div>
       <div class="sect">Informasi DPA / SIPD (opsional)</div>
       ${fld({ name: 'Lokasi', label: 'Lokasi', value: s.Lokasi, span: 's6' })}${fld({ name: 'Waktu_Pelaksanaan', label: 'Waktu pelaksanaan', value: s.Waktu_Pelaksanaan, span: 's6', ph: 'Januari s.d Desember' })}
@@ -1464,7 +1464,7 @@ const Gen = {
         SPESIFIKASI_FUNGSI: p.Spesifikasi_Fungsi, JADWAL_KEDATANGAN: p.Jadwal_Kedatangan, LOKASI_KEDATANGAN: p.Lokasi_Kedatangan || p.Lokasi, METODE_PENGIRIMAN: p.Metode_Pengiriman,
         JUMLAH_HARGA: Math.round(items.reduce((a, i) => a + num(i.Volume) * num(i.Harga_Satuan), 0) * 100) / 100,
         PELAYANAN_PENYEDIA: p.Pelayanan_Penyedia || '-', PELATIHAN_TEKNIS: p.Pelatihan_Teknis || '-', PEMELIHARAAN: p.Pemeliharaan || '-', INFORMASI_LAINNYA: p.Informasi_Lainnya || '-' });
-      const ppk = Store.user(p.Email_PPK) || {}, pp = Store.user(p.Email_Pejabat_Pengadaan) || {};
+      const ttd = Aturan.ttd(p), ppk = ttd.ppk, pp = ttd.pp;   /* v1.6.1: dari Pengaturan */
       Object.assign(v, { NAMA_PAKET: p.Nama_Paket, JENIS_PENGADAAN: PK.JENIS[p.Jenis_Pengadaan] || p.Jenis_Pengadaan, METODE: p.Metode || v.METODE, PAGU_PAKET: num(p.Pagu_Paket),
         NILAI_HPS: hps, JUMLAH_SEBELUM_PPN: h.sub, NILAI_PPN: Math.max(0, hps - h.sub), PPN_PERSEN: num(p.PPN_Persen), JUMLAH_ITEM: items.length, LOKASI: p.Lokasi, JANGKA_WAKTU: p.Jangka_Waktu,
         NOMOR_INSTRUKSI: p.Nomor_Instruksi, TGL_INSTRUKSI: p.Tgl_Instruksi, ISI_INSTRUKSI: p.Isi_Instruksi,
@@ -1484,7 +1484,7 @@ const Gen = {
     const r = p ? num(p.PPN_Persen) : 0, nilai = num(k.Nilai_Kontrak), dpp = r ? Math.round(nilai / (1 + r / 100)) : nilai;
     const bapp = S.t.dokumen.filter((d) => d.ID_Kontrak === k.ID_Kontrak && d.Jenis === 'BAPP' && !d._pending).sort((a, b) => String(a.Dibuat).localeCompare(String(b.Dibuat)));
     const rr = Calc.realRows(k.ID_SubKeg).filter((x) => Calc.counted(x) && x.ID_Kontrak === k.ID_Kontrak), fisik = rr.length ? num(rr[rr.length - 1].Realisasi_Fisik) : 0;
-    const ppk = p ? Store.user(p.Email_PPK) || {} : {};
+    const ppk = Aturan.ttd(p).ppk;   /* v1.6.1: penerima = PPK dari Pengaturan */
     return { NILAI_SEBELUM_PPN: dpp, NILAI_PPN_KONTRAK: nilai - dpp, PPN_PERSEN: r, JUMLAH_TERMIN: Math.max(1, bapp.length), TERMIN_KE: bapp.length + 1,
       NOMOR_BAPP: bapp.map((d) => d.Nomor).filter(Boolean).join(', '), PERSEN_PEKERJAAN: String(Math.round((fisik > 0 ? Math.min(fisik, 100) : 100) * 100) / 100).replace('.', ','),
       NAMA_PENERIMA: v.NAMA_PENERIMA || ppk.Nama || '', TGL_SELESAI_PEKERJAAN: k.Tgl_Selesai, TGL_PEMERIKSAAN: todayISO(),
@@ -1535,6 +1535,7 @@ const Gen = {
       $('#genBody', m.el).innerHTML = `<div class="fg mb"><div class="f s4"><label>Template</label>${selectHtml('tpl', tps.map((x) => [x.ID_Template, x.Nama + ' (' + (this.isSheets(x) ? 'Excel' : 'Word') + ')']), tpl.ID_Template)}</div>${c2}${c3}</div>
         ${ekat ? `<div class="note warn mb">${ic('warn', 'sm')}<div><b>Draf internal.</b> ${tpl.Jenis === 'SURAT_PESANAN' ? 'Surat/Bukti Pesanan yang sah ditandatangani secara elektronik di sistem Katalog Elektronik (PerLKPP 2/2026 Pasal 19).' : esc(this.JENIS[tpl.Jenis]) + ' e-Katalog tidak diatur dalam PerLKPP 2/2026; periksa apakah sistem Katalog Elektronik (INAPROC) menerbitkannya.'} Gunakan draf ini untuk pemeriksaan dan arsip; bila sistem menerbitkan dokumen, unggah PDF-nya ke Arsip Dokumen.</div></div>` : ''}
         <div class="note info mb">${ic('info', 'sm')}<div>Isian di bawah sudah diisi otomatis dari data aplikasi bila tersedia. Periksa kembali sebelum membuat dokumen.</div></div>
+        ${sk.some((x) => /_PPK$/.test(x.kunci)) && !String(S.settings.PPK_NAMA || '').trim() ? `<div class="note warn mb" data-ttd-kosong>${ic('warn', 'sm')}<div><b>Nama PPK belum diisi</b> di Pengaturan → Umum → Pejabat penanda tangan${Can.admin() ? ' (<a href="#/pengaturan" data-x>buka Pengaturan</a>)' : '; minta Admin mengisinya'}. Isian PPK di bawah boleh diketik manual untuk dokumen ini saja.</div></div>` : ''}
         <form class="fg" id="genF">${fld({ name: '__NOMOR', label: 'Nomor dokumen', value: pre.NOMOR || '', span: 's6', hint: 'Dipakai untuk {{NOMOR}}' })}
         ${nonBlok.filter((x) => x.kunci !== 'NOMOR').map((x) => { const val = pre[x.kunci] != null ? pre[x.kunci] : ''; const tipe = x.tipe === 'tanggal' || /^(TGL|TANGGAL)/.test(x.kunci) ? 'date' : x.tipe === 'area' || x.tipe === 'naskah' || area(x.kunci) ? 'textarea' : x.tipe === 'angka' ? 'num' : 'text';
           return fld({ name: x.kunci, label: x.label || x.kunci, value: val, type: tipe, rows: /ISI_INSTRUKSI|DASAR/.test(x.kunci) ? 7 : 2, span: tipe === 'textarea' ? '' : 's6', hint: '{{' + x.kunci + '}}' + (x.pengubah ? ' · ' + x.pengubah : '') }); }).join('')}</form>
@@ -1709,6 +1710,15 @@ Pages.formUser = function (u, prefill) {
   };
 };
 
+/** v1.6.1: isian pejabat penanda tangan dokumen di Pengaturan → Umum (tanpa akun pengguna) */
+Pages.pejabatTtdHtml = function (s) {
+  const kurang = !String(s.PPK_NAMA || '').trim();
+  return `<div class="sect" data-ttd-set>Pejabat penanda tangan dokumen</div>
+      <div class="f"><div class="note ${kurang ? 'warn' : 'info'}" style="margin:0">${ic(kurang ? 'warn' : 'info', 'sm')}<div>${kurang ? '<b>Nama PPK belum diisi.</b> Dokumen pengadaan dan kontrak akan memuat nama PPK kosong, dan Instruksi PPK belum dapat ditandai diinstruksikan. ' : ''}Dipakai di semua dokumen yang dibuat aplikasi ({{NAMA_PPK}}, {{NIP_PPK}}, {{JABATAN_PPK}}, {{NAMA_PEJABAT_PENGADAAN}} …). Tidak perlu akun pengguna. Pejabat Pengadaan hanya dipakai bila pelaksana pemilihan Pejabat Pengadaan; paket Pokja Pemilihan memakai <i>Tujuan surat ke UKPBJ</i>. Bila pejabat berganti, ubah di sini; dokumen yang dibuat ulang setelahnya memuat nama baru, sedangkan scan yang sudah diarsip tidak berubah.</div></div></div>
+      ${fld({ name: 'PPK_NAMA', label: 'Nama PPK (Pejabat Pembuat Komitmen)', value: s.PPK_NAMA, span: 's4', ph: 'Nama lengkap dan gelar' })}${fld({ name: 'PPK_NIP', label: 'NIP PPK', value: s.PPK_NIP, span: 's4', ph: '19700101 200003 1 001' })}${fld({ name: 'PPK_JABATAN', label: 'Jabatan PPK', value: s.PPK_JABATAN, span: 's4', ph: 'Kepala Dinas Perhubungan' })}
+      ${fld({ name: 'PP_NAMA', label: 'Nama Pejabat Pengadaan', value: s.PP_NAMA, span: 's4', ph: 'Nama lengkap dan gelar' })}${fld({ name: 'PP_NIP', label: 'NIP Pejabat Pengadaan', value: s.PP_NIP, span: 's4' })}${fld({ name: 'PP_JABATAN', label: 'Jabatan Pejabat Pengadaan', value: s.PP_JABATAN, span: 's4' })}
+      <div class="sect">Lainnya</div>`;
+};
 /** v1.2.8: hapus pengguna (Admin). Pra-cek di perangkat memakai aturan yang sama dengan server (server tetap menentukan). */
 Pages.cegahHapusUser = function (u) {
   const e = norm(u.Email), alasan = [], ringkas = (a) => (a.length <= 3 ? a.join(', ') : a.slice(0, 3).join(', ') + ' dan ' + (a.length - 3) + ' lainnya');
@@ -1717,15 +1727,14 @@ Pages.cegahHapusUser = function (u) {
   if (bw.length) alasan.push('atasan langsung ' + bw.length + ' pengguna (' + ringkas(bw.map((x) => x.Nama || x.Email)) + ')');
   const pic = S.t.subkeg.filter((s) => (norm(s.PIC_Email) === e || norm(s.Verifikator_Email) === e) && num(s.Tahun) >= num(S.tahun));
   if (pic.length) alasan.push('PIC/Verifikator ' + pic.length + ' Sub Kegiatan tahun ' + S.tahun + ' (' + ringkas(pic.map((s) => s.Nama_SubKegiatan || s.Kode_SubKeg)) + ')');
-  const pk = S.t.pengadaan.filter((p) => (norm(p.Email_PPK) === e || norm(p.Email_Pejabat_Pengadaan) === e) && ['SELESAI', 'BATAL'].indexOf(p.Status) < 0);
-  if (pk.length) alasan.push('PPK/Pejabat Pengadaan ' + pk.length + ' paket yang belum berkontrak (' + ringkas(pk.map((p) => p.Nama_Paket)) + ')');
+  /* v1.6.1: PPK & Pejabat Pengadaan diatur di Pengaturan, bukan akun → tidak menghalangi penghapusan */
   return alasan;
 };
 Pages.hapusUser = async function (u, formModal) {
   if (!u) return;
   const alasan = Pages.cegahHapusUser(u);
   if (alasan.length) {
-    modal({ title: 'Pengguna belum dapat dihapus', icon: 'warn', size: 'sm', body: `<p style="margin:0 0 10px"><b>${esc(u.Nama)}</b> masih menjadi:</p><ul data-alasan-hapus style="margin:0 0 12px;padding-left:20px">${alasan.map((a) => `<li>${esc(a)}</li>`).join('')}</ul><p class="mini" style="margin:0">Pindahkan tugas tersebut ke pegawai lain lebih dulu (Manajemen User, Perencanaan → PIC, atau Pengadaan → PPK/Pejabat Pengadaan), atau ubah status akunnya menjadi <b>Nonaktif</b>.</p>`, foot: '<button class="btn pri" data-x>Mengerti</button>' });
+    modal({ title: 'Pengguna belum dapat dihapus', icon: 'warn', size: 'sm', body: `<p style="margin:0 0 10px"><b>${esc(u.Nama)}</b> masih menjadi:</p><ul data-alasan-hapus style="margin:0 0 12px;padding-left:20px">${alasan.map((a) => `<li>${esc(a)}</li>`).join('')}</ul><p class="mini" style="margin:0">Pindahkan tugas tersebut ke pegawai lain lebih dulu (Manajemen User, atau Perencanaan → PIC/Verifikator), atau ubah status akunnya menjadi <b>Nonaktif</b>.</p>`, foot: '<button class="btn pri" data-x>Mengerti</button>' });
     return;
   }
   if (!(await confirmBox(`Hapus pengguna <b>${esc(u.Nama)}</b> (${esc(u.Email)})?<br><br>Akun dihapus permanen dan semua sesinya dikeluarkan. Riwayat realisasi, evaluasi, dan log audit tetap menyimpan emailnya, tetapi namanya tidak lagi tampil.<br><br>Bila pegawai hanya pindah tugas sementara atau cuti, pilih <b>Nonaktif</b> saja.`, { danger: true, ok: 'Hapus' }))) return;
@@ -1749,6 +1758,7 @@ Pages.add({
     const s = S.settings;
     b.innerHTML = `<form class="fg" id="fSet" style="max-width:860px">${fld({ name: 'NAMA_INSTANSI', label: 'Nama instansi', value: s.NAMA_INSTANSI, span: 's6' })}${fld({ name: 'KOTA', label: 'Kota (tempat tanda tangan)', value: s.KOTA, span: 's6' })}
       ${fld({ name: 'ALAMAT_INSTANSI', label: 'Alamat instansi (kop surat)', value: s.ALAMAT_INSTANSI, type: 'textarea', rows: 2 })}
+      ${Pages.pejabatTtdHtml(s)}
       ${fld({ name: 'NPWP_INSTANSI', label: 'NPWP instansi', value: s.NPWP_INSTANSI, span: 's6', ph: '00.000.000.0-000.000', hint: 'Dipakai di Surat Pesanan, BAPP, dan BAST e-Katalog ({{NPWP_INSTANSI}})' })}${fld({ name: 'NAMA_UKPBJ', label: 'Tujuan surat ke UKPBJ (Pokja Pemilihan)', value: s.NAMA_UKPBJ, span: 's6', ph: 'Kepala UKPBJ', hint: 'Dipakai di Instruksi PPK ({{KEPADA}}) bila pemilihan dilaksanakan Pokja Pemilihan' })}
       ${fld({ name: 'WILAYAH_PAPUA', label: 'Lokasi pengadaan', value: s.WILAYAH_PAPUA || 'TIDAK', span: 's6', type: 'select', opts: [['TIDAK', 'Bukan wilayah Papua (batas nilai umum)'], ['YA', 'Wilayah Papua (batas percepatan pembangunan Papua)']], hint: 'Mengubah batas nilai Pengadaan Langsung, Penunjukan Langsung, dan pelaksana E-purchasing' })}
       ${fld({ name: 'REKENING_RUTIN', label: 'Rekening belanja rutin (disaring dari pilihan Nama Paket pengadaan)', value: String(s.REKENING_RUTIN || '').split(';').join('\n'), type: 'textarea', rows: 4, hint: 'Satu pola per baris: potongan uraian rekening (mis. <i>Tagihan Listrik</i>, <i>Bahan-Bahan Bakar</i>) atau kode rekening/awalan kode (mis. <i>5.1.02.02.001.00061</i>). Sesuaikan dengan uraian di DPA Anda.' })}

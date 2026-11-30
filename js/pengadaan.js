@@ -89,17 +89,20 @@ Pages.add({
     };
   },
   tab_instruksi(b, p, st, bisa) {
-    const ppk = Store.user(p.Email_PPK) || {}, pp = Store.user(p.Email_Pejabat_Pengadaan) || {};
-    const userOpts = (first) => [['', first]].concat(S.t.pengguna.filter((u) => u.Aktif !== 'TIDAK').sort(byKey('Nama')).map((u) => [u.Email, u.Nama + (u.Jabatan ? ' — ' + u.Jabatan : '')]));
+    /* v1.6.1: penanda tangan dari Pengaturan (Admin), tidak dipilih per paket */
+    const ttd = Aturan.ttd(p), ppk = ttd.ppk, pp = ttd.pp, pel = Aturan.pelaksana(p);
+    const orang = (o) => o.Nama ? `<b>${esc(o.Nama)}</b>${o.Jabatan ? ' — ' + esc(o.Jabatan) : ''}${o.NIP ? ' · NIP ' + esc(o.NIP) : ''}` : '<span class="c-err">belum diisi di Pengaturan</span>';
+    const kurang = !ppk.Nama || (ttd.perluPP && !pp.Nama);
+    const ttdHtml = `<div class="f" data-ttd><div class="note ${kurang ? 'warn' : 'info'}" style="margin:0">${ic(kurang ? 'warn' : 'info', 'sm')}<div><b>Penanda tangan</b> (diatur Admin di Pengaturan → Umum)${Can.admin() ? ' · <a href="#/pengaturan">ubah</a>' : ''}<br>PPK: ${orang(ppk)}<br>Pejabat Pengadaan: ${ttd.perluPP ? orang(pp) : '<span class="mini">tidak dipakai — pelaksana ' + esc(K.PELAKSANA[ttd.pel] || '-') + '</span>'}${pel ? `<div class="mini mt-s">Pelaksana pemilihan: <b>${esc(K.PELAKSANA[Aturan.pelaksanaEfektif(p)] || 'belum pasti')}</b> — ${esc(pel.teks)} (${esc(pel.dasar)})</div>` : ''}</div></div></div>`;
     b.innerHTML = `<div class="grid g-73"><div><form class="fg" id="fIns">
         ${fld({ name: 'Nomor_Instruksi', label: 'Nomor instruksi', value: p.Nomor_Instruksi, span: 's8', ro: !bisa, ph: '027/…/PPK-DISHUB/2026' })}${fld({ name: 'Tgl_Instruksi', label: 'Tanggal', type: 'date', value: p.Tgl_Instruksi, span: 's4', ro: !bisa })}
-        ${fld({ name: 'Email_PPK', label: 'Pejabat Pembuat Komitmen (PPK)', type: 'select', value: p.Email_PPK, span: 's6', dis: !bisa, opts: userOpts('— pilih PPK —') })}${fld({ name: 'Email_Pejabat_Pengadaan', label: 'Pejabat Pengadaan' + (Aturan.pelaksanaEfektif(p) === 'PP' || !Aturan.pelaksanaEfektif(p) ? '' : ' (tidak wajib)'), type: 'select', value: p.Email_Pejabat_Pengadaan, span: 's6', dis: !bisa, opts: userOpts('— pilih pejabat pengadaan —'), hint: Aturan.pelaksana(p) ? 'Pelaksana pemilihan: <b>' + esc(K.PELAKSANA[Aturan.pelaksanaEfektif(p)] || 'belum pasti') + '</b> — ' + esc(Aturan.pelaksana(p).teks) + ' <span class="mini">(' + esc(Aturan.pelaksana(p).dasar) + ')</span>' : '' })}
+        ${ttdHtml}
         ${fld({ name: 'Kode_RUP', label: 'Kode RUP', value: p.Kode_RUP, span: 's4', ro: !bisa, ph: 'contoh 68660530' })}${fld({ name: 'Kualifikasi', label: 'Kualifikasi usaha', type: 'select', value: p.Kualifikasi, span: 's4', dis: !bisa, opts: [['', '— pilih —']].concat(PK.KUALIFIKASI.map((x) => [x, x])) })}${fld({ name: 'Ijin_Usaha', label: 'Ijin usaha', value: p.Ijin_Usaha, span: 's4', ro: !bisa, ph: 'KBLI …' })}
         ${fld({ name: 'Dasar_Instruksi', label: 'Dasar (satu per baris, dinomori otomatis saat cetak)', type: 'textarea', rows: 6, value: p.Dasar_Instruksi || S.settings.DASAR_INSTRUKSI || '', ro: !bisa, max: 5000, hint: 'Bawaan diambil dari Pengaturan → Umum → Dasar instruksi. Tambahkan nomor DPA/DPPA bila perlu.' })}<div class="f" id="cekDasarIns">${Aturan.cekDasarHtml(p.Dasar_Instruksi || S.settings.DASAR_INSTRUKSI, p.Tgl_Instruksi)}</div>
         ${fld({ name: 'Isi_Instruksi', label: 'Catatan / instruksi tambahan (opsional)', type: 'textarea', rows: 4, value: p.Isi_Instruksi, ro: !bisa, max: 20000 })}</form>
         ${bisa ? `<div class="row mt"><button class="btn" data-ins="impor">${ic('upload', 'sm')}Isi otomatis dari dokumen Instruksi (Word/Excel/PDF)</button><input type="file" id="fileIns" class="hidden" accept=".docx,.xlsx,.xls,.pdf,.txt"><span class="spacer"></span><button class="btn" data-ins="simpan">${ic('save', 'sm')}Simpan</button>${p.Status === 'DRAF' ? `<button class="btn pri" data-ins="terbit">${ic('send', 'sm')}Simpan & Tandai Diinstruksikan</button>` : ''}</div>` : ''}</div>
       <div><div class="card"><div class="card-h"><h3>${ic('print', 'sm')}Cetak instruksi</h3><p>Hasil Google Docs → Word/PDF, tercatat di riwayat dokumen paket.</p></div><div class="card-b">${this.cetakBtn(p, 'INSTRUKSI')}
-        <dl class="kv mt"><dt>PPK</dt><dd>${esc(ppk.Nama || '-')}</dd><dt>Pelaksana pemilihan</dt><dd>${esc(K.PELAKSANA[Aturan.pelaksanaEfektif(p)] || '-')}</dd><dt>Pejabat Pengadaan</dt><dd>${esc(pp.Nama || '-')}</dd><dt>Pagu dana</dt><dd class="num">${rp(p.Pagu_Paket)}</dd><dt>Nilai ${esc(Aturan.harga(p).singkat)}</dt><dd class="num">${rp(p.Nilai_HPS)}</dd><dt>Waktu pelaksanaan</dt><dd>${p.Jangka_Waktu ? esc(p.Jangka_Waktu) + ' hari kalender' : '-'}</dd><dt>Lokasi</dt><dd>${esc(p.Lokasi || '-')}</dd></dl>
+        <dl class="kv mt"><dt>PPK</dt><dd>${esc(ppk.Nama || '-')}</dd><dt>Pelaksana pemilihan</dt><dd>${esc(K.PELAKSANA[Aturan.pelaksanaEfektif(p)] || '-')}</dd><dt>Pejabat Pengadaan</dt><dd>${ttd.perluPP ? esc(pp.Nama || '-') : 'tidak dipakai'}</dd><dt>Pagu dana</dt><dd class="num">${rp(p.Pagu_Paket)}</dd><dt>Nilai ${esc(Aturan.harga(p).singkat)}</dt><dd class="num">${rp(p.Nilai_HPS)}</dd><dt>Waktu pelaksanaan</dt><dd>${p.Jangka_Waktu ? esc(p.Jangka_Waktu) + ' hari kalender' : '-'}</dd><dt>Lokasi</dt><dd>${esc(p.Lokasi || '-')}</dd></dl>
         <div class="note warn mt">${ic('info', 'sm')}<div>Tanda tangan tetap basah. Setelah ditandatangani, unggah scan di tab <b>Dokumen & Arsip</b> dengan jenis <b>Instruksi</b>.</div></div></div></div></div></div>`;
     const f = $('#fIns', b);
     const cekDasar = () => { $('#cekDasarIns', b).innerHTML = Aturan.cekDasarHtml(f.Dasar_Instruksi.value, f.Tgl_Instruksi.value); };
@@ -118,8 +121,9 @@ Pages.add({
         } catch (er) { toast(er.message, 'err'); } }; inp.click(); }
       if (a === 'simpan' || a === 'terbit') {
         const v = formVals(f); const data = Object.assign({}, p, v, a === 'terbit' ? { Status: 'DIINSTRUKSIKAN' } : {}); delete data._pending;
-        const perluPP = ['', 'PP'].indexOf(Aturan.pelaksanaEfektif(p)) > -1;
-        if (a === 'terbit' && (!v.Nomor_Instruksi || !v.Tgl_Instruksi || !v.Email_PPK || (perluPP && !v.Email_Pejabat_Pengadaan) || !v.Dasar_Instruksi)) { toast('Lengkapi nomor, tanggal, PPK, ' + (perluPP ? 'pejabat pengadaan, ' : '') + 'dan dasar instruksi.', 'warn'); return; }
+        const tt = Aturan.ttd(p);
+        if (a === 'terbit' && (!tt.ppk.Nama || (tt.perluPP && !tt.pp.Nama))) { toast('Nama ' + (!tt.ppk.Nama ? 'PPK' : 'Pejabat Pengadaan') + ' belum diisi di Pengaturan → Umum → Pejabat penanda tangan. ' + (Can.admin() ? 'Isi lebih dulu.' : 'Minta Admin mengisinya.'), 'warn'); return; }
+        if (a === 'terbit' && (!v.Nomor_Instruksi || !v.Tgl_Instruksi || !v.Dasar_Instruksi)) { toast('Lengkapi nomor, tanggal, dan dasar instruksi.', 'warn'); return; }
         mutate('pengadaan.simpan', data, { table: 'pengadaan', btn: t, temp: data, okMsg: false, onOk: (d, r) => toast((a === 'terbit' ? 'Instruksi ditandai diinstruksikan. ' : 'Instruksi disimpan. ') + (r.message || '').replace(/^Paket pengadaan /, 'Paket '), 'ok') });
       }
     };
