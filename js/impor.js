@@ -342,6 +342,22 @@ const Impor = {
     subkeg: { judul: 'Sub Kegiatan (DPA)', kolom: [['Kode_SubKeg', 'Kode Sub Kegiatan', ['kodesubkegiatan', 'koderekening', 'kode', 'kodesubkeg']], ['Nama_SubKegiatan', 'Nama Sub Kegiatan', ['namasubkegiatan', 'subkegiatan', 'uraian', 'nomenklatur']], ['Pagu', 'Pagu', ['pagu', 'paguanggaran', 'anggaran', 'jumlah', 'nilai', 'jumlahrp']], ['Kode_Program', 'Kode Program', ['kodeprogram']], ['Nama_Program', 'Program', ['program', 'namaprogram']], ['Kode_Kegiatan', 'Kode Kegiatan', ['kodekegiatan']], ['Nama_Kegiatan', 'Kegiatan', ['kegiatan', 'namakegiatan']], ['Indikator', 'Indikator', ['indikator', 'indikatorkinerja', 'tolokukur', 'keluaran']], ['Target', 'Target', ['target', 'targetkinerja']], ['Satuan', 'Satuan', ['satuan']], ['Sumber_Dana', 'Sumber Dana', ['sumberdana']], ['Bidang', 'Bidang', ['bidang', 'unitkerja']], ['PIC_Email', 'Email PIC', ['picemail', 'pic', 'emailpic']]], wajib: ['Kode_SubKeg', 'Nama_SubKegiatan', 'Pagu'], angka: ['Pagu', 'Target'] },
     kontrak: { judul: 'Kontrak', kolom: [['No_SPK', 'Nomor SPK', ['nospk', 'nomorspk', 'nomorkontrak']], ['Kode_SubKeg', 'Kode Sub Kegiatan', ['kodesubkeg', 'kodesubkegiatan', 'koderekening']], ['Tgl_SPK', 'Tanggal SPK', ['tglspk', 'tanggalspk', 'tanggal']], ['Uraian_Pekerjaan', 'Uraian Pekerjaan', ['uraianpekerjaan', 'uraian', 'pekerjaan', 'namapaket']], ['Penyedia', 'Penyedia', ['penyedia', 'rekanan', 'namapenyedia']], ['Direktur', 'Direktur', ['direktur', 'penandatangan']], ['NPWP', 'NPWP', ['npwp']], ['Nilai_Kontrak', 'Nilai Kontrak', ['nilaikontrak', 'nilai', 'nilaispk']], ['Metode', 'Metode', ['metode', 'metodepengadaan']], ['Tgl_Mulai', 'Tanggal Mulai', ['tglmulai', 'mulai']], ['Tgl_Selesai', 'Tanggal Selesai', ['tglselesai', 'selesai']], ['Status', 'Status', ['status']]], wajib: ['No_SPK', 'Kode_SubKeg', 'Nilai_Kontrak'], angka: ['Nilai_Kontrak'] },
     pengguna: { judul: 'Pengguna', kolom: [['Email', 'Email', ['email', 'emaildinas']], ['Nama', 'Nama', ['nama', 'namalengkap']], ['NIP', 'NIP', ['nip']], ['Jabatan', 'Jabatan', ['jabatan']], ['Role', 'Peran', ['role', 'peran']], ['Bidang', 'Bidang', ['bidang']], ['Atasan_Email', 'Email Atasan', ['atasanemail', 'atasan', 'emailatasan']], ['Aktif', 'Aktif', ['aktif', 'status']]], wajib: ['Email', 'Nama'], angka: [] },
+    /** v1.7.0: laporan RUP SIRUP (Excel/CSV). Kunci = Kode RUP; Sub Kegiatan & rekening dari MAK atau Kode Sub Kegiatan + Kode Rekening. */
+    rup: { judul: 'Laporan RUP (SIRUP)', kolom: [['Kode_RUP', 'Kode RUP', ['koderup', 'idrup', 'rup', 'kodepaket', 'idpaket', 'kode']], ['Nama_Paket', 'Nama Paket', ['namapaket', 'paket', 'namapekerjaan', 'uraianpaket']],
+      ['Pagu', 'Pagu', ['pagu', 'pagurp', 'totalpagu', 'nilaipagu', 'jumlahpagu', 'pagupaket']], ['Jenis_RUP', 'Jenis RUP (Penyedia/Swakelola)', ['jenisrup', 'carapengadaan', 'penyediaswakelola', 'jenispaket']],
+      ['MAK', 'MAK', ['mak', 'kodemak', 'kodeanggaran', 'akun']], ['Kode_SubKeg', 'Kode Sub Kegiatan', ['kodesubkegiatan', 'kodesubkeg', 'subkegiatan']], ['Kode_Rekening', 'Kode Rekening', ['koderekening', 'rekening', 'koderek']],
+      ['Jenis_Pengadaan', 'Jenis Pengadaan', ['jenispengadaan', 'jenisbarangjasa']], ['Metode_Pemilihan', 'Metode Pemilihan', ['metodepemilihan', 'metodepengadaan', 'metode']], ['Sumber_Dana', 'Sumber Dana', ['sumberdana', 'sumber']],
+      ['Tipe_Swakelola', 'Tipe Swakelola', ['tipeswakelola', 'tipe']], ['Penyelenggara', 'Penyelenggara', ['penyelenggara', 'penyelenggaraswakelola', 'pelaksanaswakelola']], ['Kegiatan', 'Kegiatan', ['kegiatan', 'namakegiatan']],
+      ['KLPD', 'KLPD', ['klpd', 'namaklpd']], ['Satuan_Kerja', 'Satuan Kerja', ['satuankerja', 'satker', 'namasatker']], ['Lokasi_Provinsi', 'Provinsi', ['provinsi']], ['Lokasi_Kota', 'Kabupaten/Kota', ['kabupatenkota', 'kota', 'kabkota']],
+      ['Lokasi_Detail', 'Detail Lokasi', ['detaillokasi', 'lokasi', 'lokasipekerjaan']], ['Volume', 'Volume Pekerjaan', ['volumepekerjaan', 'volume']], ['Uraian', 'Uraian Pekerjaan', ['uraianpekerjaan', 'uraian']],
+      ['Spesifikasi', 'Spesifikasi Pekerjaan', ['spesifikasipekerjaan', 'spesifikasi']], ['PDN', 'Produk Dalam Negeri', ['produkdalamnegeri', 'pdn']], ['Usaha_Kecil', 'Usaha Kecil/Koperasi', ['usahakecilkoperasi', 'usahakecil', 'ukm']],
+      ['SPP_Ekonomi', 'Aspek Ekonomi', ['aspekekonomi']], ['SPP_Sosial', 'Aspek Sosial', ['aspeksosial']], ['SPP_Lingkungan', 'Aspek Lingkungan', ['aspeklingkungan']], ['Pra_DIPA', 'Pra DIPA/DPA', ['pradipadpa', 'pradipa', 'pradpa']],
+      ['Pemanfaatan_Mulai', 'Pemanfaatan Mulai', ['pemanfaatanmulai', 'pemanfaatanbarangjasa', 'mulaipemanfaatan']], ['Pemanfaatan_Akhir', 'Pemanfaatan Akhir', ['pemanfaatanakhir', 'akhirpemanfaatan']],
+      ['Kontrak_Mulai', 'Pelaksanaan Kontrak Mulai', ['kontrakmulai', 'pelaksanaankontrakmulai', 'jadwalpelaksanaankontrak', 'waktupelaksanaan', 'mulaikontrak']], ['Kontrak_Akhir', 'Pelaksanaan Kontrak Akhir', ['kontrakakhir', 'pelaksanaankontrakakhir', 'akhirkontrak']],
+      ['Pemilihan_Mulai', 'Pemilihan Mulai', ['pemilihanmulai', 'waktupemilihan', 'jadwalpemilihan', 'jadwalpemilihanpenyedia', 'mulaipemilihan']], ['Pemilihan_Akhir', 'Pemilihan Akhir', ['pemilihanakhir', 'akhirpemilihan']],
+      ['Pelaksanaan_Mulai', 'Pelaksanaan Mulai (Swakelola)', ['pelaksanaanmulai', 'mulaipelaksanaan', 'jadwalpelaksanaan']], ['Pelaksanaan_Akhir', 'Pelaksanaan Akhir (Swakelola)', ['pelaksanaanakhir', 'akhirpelaksanaan']],
+      ['Tgl_Umumkan', 'Tanggal Umumkan', ['tanggalumumkan', 'tanggalumumkanpaket', 'tglumumkan', 'diumumkan', 'tanggalpengumuman']]],
+      wajib: ['Kode_RUP', 'Nama_Paket', 'Pagu'], angka: ['Pagu'] },
     pengadaanItem: { judul: 'Item HPS & Spesifikasi', kolom: [['Uraian', 'Uraian / Nama Barang', ['uraian', 'namabarang', 'jenisbarangjasa', 'item', 'barang', 'namabarangjasa', 'uraianpekerjaan']], ['Spesifikasi', 'Spesifikasi', ['spesifikasi', 'spek', 'spesifikasiteknis', 'merktipe']], ['Volume', 'Volume', ['volume', 'vol', 'jumlah', 'kuantitas', 'qty', 'banyaknya']], ['Satuan', 'Satuan', ['satuan', 'sat']], ['Harga_Satuan', 'Harga Satuan', ['hargasatuan', 'harga', 'hargasatuanrp']], ['Sumber_Harga', 'Sumber Harga', ['sumberharga', 'referensi', 'sumber']], ['Keterangan', 'Keterangan', ['keterangan', 'ket']]], wajib: ['Uraian'], angka: ['Volume', 'Harga_Satuan'] }
   },
   /** Tebak kolom target untuk tiap kolom sumber berdasarkan judul */
@@ -387,13 +403,36 @@ const Impor = {
   versiForm(list) {
     const ok = list.filter((x) => x.h), seb = ok.some((x) => x.h.perubahan), tg = [...new Set(ok.map((x) => x.h.tglDok).filter(Boolean))];
     return `<div class="card-b" style="padding:12px;border:1px solid var(--line);border-radius:var(--r)"><div class="lbl mb-s">${ic('review', 'sm')}Versi penetapan DPA <span class="req">*</span></div><div class="fg">
-      ${fld({ name: 'Jenis_Versi', label: 'Jenis dokumen', type: 'select', span: 's4', req: true, value: '', opts: [['', '— pilih —'], ['MURNI', 'DPA Murni'], ['PERGESERAN', 'DPA Pergeseran'], ['PERUBAHAN', 'DPA Perubahan']],
-        hint: seb ? 'Dokumen memiliki kolom Sebelum/Sesudah → Pergeseran atau Perubahan.' : 'Dokumen tanpa kolom Sebelum/Sesudah → DPA Murni.' })}
-      ${fld({ name: 'Tgl_Penetapan', label: 'Tanggal penetapan', type: 'date', span: 's4', req: true, value: tg.length === 1 ? tg[0] : '', hint: tg.length === 1 ? 'Dibaca dari dokumen — periksa kembali.' : 'Isi sesuai tanggal pada dokumen yang ditandatangani.' })}
+      ${fld({ name: 'Jenis_Versi', label: 'Jenis dokumen', type: 'select', span: 's4', req: true, value: '', opts: [['', '— pilih —'], ['RKA_FINAL', 'RKA Final (sebelum DPA ditetapkan)'], ['MURNI', 'DPA Murni'], ['PERGESERAN', 'DPA Pergeseran'], ['PERUBAHAN', 'DPA Perubahan']],
+        hint: (seb ? 'Dokumen memiliki kolom Sebelum/Sesudah → Pergeseran atau Perubahan.' : 'Dokumen tanpa kolom Sebelum/Sesudah → DPA Murni.') + ' Pilih <b>RKA Final</b> untuk RKA yang menjadi dasar pengisian RUP sebelum DPA ditetapkan (format SIPD sama; pilihan ini menentukan jenisnya).' })}
+      ${fld({ name: 'Tgl_Penetapan', label: 'Tanggal penetapan / dokumen', type: 'date', span: 's4', req: true, value: tg.length === 1 ? tg[0] : '', hint: tg.length === 1 ? 'Dibaca dari dokumen — periksa kembali.' : 'Isi sesuai tanggal pada dokumen yang ditandatangani.' })}
       ${fld({ name: 'No_Dokumen', label: 'Nomor dokumen (opsional)', span: 's4', ph: 'DPA/A.1/…' })}
-      <div class="f"><label class="check"><input type="checkbox" name="Ditetapkan"> Dokumen sudah ditandatangani dan bertanggal penetapan</label><div class="hint">Dokumen yang belum ditetapkan tidak dapat diimpor. Pagu aktif dan batas realisasi mengikuti penetapan terakhir.</div></div></div></div>`;
+      <div class="f"><label class="check"><input type="checkbox" name="Ditetapkan"> Dokumen sudah ditandatangani dan bertanggal penetapan</label><div class="hint">DPA yang belum ditetapkan tidak dapat diimpor (RKA Final tidak memerlukan centang ini). Pagu aktif dan batas realisasi mengikuti penetapan terakhir. RKA Final menjadi acuan pagu RUP; kontrak dan SP2D menunggu DPA.</div></div></div></div>`;
   },
 
+  /** v1.7.0: kirim baris laporan RUP ke rup.impor (pindai = dryRun) */
+  async jalankanRup(m, st, dry, b) {
+    if (!st.data) { toast('Pilih berkas laporan RUP (Excel/CSV).', 'warn'); return; }
+    const rows = this.hasil(); if (!rows.length) { toast('Belum ada baris yang valid. Petakan kolom Kode RUP, Nama Paket, dan Pagu.', 'warn'); return; }
+    const jenis = (m.el.querySelector('[name=jenisBawaan]') || {}).value || 'PENYEDIA';
+    const kirim = rows.map((r) => { const o = Object.assign({}, r);
+      /* jenis: kolom Jenis RUP → isian khas Swakelola (tipe/penyelenggara) → isian khas Penyedia (metode/jenis pengadaan) → pilihan bawaan dialog */
+      const sw = o.Jenis_RUP ? /swakelola/i.test(o.Jenis_RUP) : (o.Tipe_Swakelola || o.Penyelenggara) ? true : (o.Metode_Pemilihan || o.Jenis_Pengadaan) ? false : jenis === 'SWAKELOLA';
+      o.Jenis_RUP = sw ? 'SWAKELOLA' : 'PENYEDIA';
+      if (sw && !o.Pelaksanaan_Mulai && o.Kontrak_Mulai) { o.Pelaksanaan_Mulai = o.Kontrak_Mulai; o.Pelaksanaan_Akhir = o.Pelaksanaan_Akhir || o.Kontrak_Akhir || ''; }
+      if (o.Kode_RUP) o.Kode_RUP = String(o.Kode_RUP).replace(/\.0+$/, '').replace(/\s+/g, '');
+      return o; });
+    if (kirim.length > 300) { toast('Maksimal 300 baris RUP per impor. Pecah berkasnya.', 'warn'); return; }
+    if (!dry && !(await confirmBox('Impor ' + kirim.length + ' baris RUP? RUP baru ditambahkan; Kode RUP yang sudah ada diperbarui.', { ok: 'Jalankan' }))) return;
+    b.classList.add('busy'); const r = await api('rup.impor', { rows: kirim, dryRun: dry, Tahun: S.tahun }); b.classList.remove('busy');
+    const box = $('#impRes', m.el);
+    if (!r.success) { box.innerHTML = `<div class="note err">${ic('warn', 'sm')}<div>${esc(r.message)}</div></div>`; return; }
+    const d = r.data || {}, rep = d.report || {};
+    box.innerHTML = `<div class="note ${dry ? 'info' : 'ok'}" data-rup-impor>${ic(dry ? 'info' : 'check', 'sm')}<div><b>${dry ? 'Hasil pindai — belum ada yang disimpan' : 'Impor RUP selesai'}</b>: ${esc(rep.sumber || 0)} baris · ditambah <b>${esc(rep.ditambah || 0)}</b> · diperbarui <b>${esc(rep.diperbarui || 0)}</b> · dilewati ${esc(rep.dilewati || 0)}</div></div>` +
+      ((d.catatan || []).length ? `<div class="note warn mt">${ic('warn', 'sm')}<div>${d.catatan.map(esc).join('<br>')}</div></div>` : '') +
+      ((d.hasil || []).length ? `<div class="tw mt" style="max-height:240px;overflow:auto"><table class="t light"><thead><tr><th>Kode RUP</th><th>Nama paket</th><th class="n">Pagu</th><th>Status</th></tr></thead><tbody>${d.hasil.map((x) => `<tr><td class="mono">${esc(x.Kode_RUP)}</td><td>${esc(x.Nama_Paket)}${x.baru ? ' ' + chip('baru', 'info') : ''}</td><td class="n">${fmtN(x.Pagu)}</td><td>${stChip(K.ST_VERIF, x.Status_Verifikasi)}</td></tr>`).join('')}</tbody></table></div>` : '');
+    if (!dry) Sync.run({ force: true });
+  },
   /* ---------- Dialog impor ---------- */
   /**
    * o = { target, extra:{...data tambahan untuk import.jalankan}, sheetUrl:bool, onDone(res) }
@@ -404,11 +443,12 @@ const Impor = {
     const hanyaSipd = o.target === 'subkeg' && !Can.editPlan();
     const m = modal({ title: hanyaSipd ? 'Impor DPA dari SIPD-RI' : 'Impor ' + def.judul, icon: 'upload', size: 'lg',
       body: (hanyaSipd ? `<div class="note info mb">${ic('info', 'sm')}<div>Pilih PDF <b>Cetak RKA/DPA Rincian Belanja</b> dari SIPD-RI (boleh banyak sekaligus). Klik <b>Pindai</b> untuk memeriksa, lalu <b>Jalankan Impor</b>. Hasil impor menjadi <b>usulan</b> dan baru berlaku setelah diverifikasi Verifikator (Kasi/Kasubag TU) atau PIC (Kabid/Ka UPTD) Sub Kegiatan — kecuali Anda sendiri Verifikator/PIC-nya. Sub Kegiatan baru perlu dilengkapi Admin (Bidang, PIC, Verifikator).</div></div>`
+        : o.target === 'rup' ? `<div class="note info mb">${ic('info', 'sm')}<div>Pilih <b>laporan RUP</b> hasil unduhan SIRUP (Excel/CSV) atau berkas Laporan Excel dari aplikasi ini. Kolom wajib: <b>Kode RUP, Nama Paket, Pagu</b>, dan <b>MAK</b> (Kode Sub Kegiatan + kode rekening) — atau Kode Sub Kegiatan dan Kode Rekening terpisah. RUP dengan Kode RUP yang sudah ada diperbarui (perubahan inti membekukan paketnya). Semua baris diajukan sesuai kedudukan Anda (Staf → Kasi → Kabid). Klik <b>Pindai</b> lebih dulu.</div></div>`
         : `<div class="note info mb">${ic('info', 'sm')}<div>Pilih berkas <b>Excel, Word, PDF, atau CSV</b>. Berkas dibaca di perangkat ini, ditampilkan sebagai pratinjau, lalu Anda mencocokkan kolomnya. Klik <b>Pindai</b> untuk melihat hasil tanpa menyimpan, lalu <b>Jalankan Impor</b>.</div></div>`) + `
         <div class="drop" id="impDrop">${ic('upload')}<b>Tarik berkas ke sini atau klik untuk memilih</b><span class="mini">${hanyaSipd ? '.pdf — RKA/DPA Rincian Belanja dari SIPD-RI; boleh pilih banyak berkas sekaligus' : '.xlsx · .xls · .docx · .pdf · .csv' + (o.target === 'subkeg' ? ' — PDF RKA/DPA Rincian Belanja dari SIPD-RI dikenali otomatis; boleh pilih banyak berkas sekaligus' : '')}</span></div><input type="file" id="impFile" class="hidden" accept="${hanyaSipd ? '.pdf' : this.EXT}" ${o.target === 'subkeg' ? 'multiple' : ''}>
         ${o.sheetUrl && !hanyaSipd ? `<div class="fg mt"><div class="f s8"><label>Atau tautan Google Sheets (hanya dibaca server)</label><input class="in" name="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/…"></div><div class="f s4"><label>Nama sheet</label><input class="in" name="namaSheet" placeholder="kosong = sheet pertama"></div></div>` : ''}
         <div id="impPrev" class="mt"></div><div id="impVersi" class="mt hidden"></div><div id="impRes" class="mt"></div>`,
-      foot: `<label class="check" style="margin-right:auto"><input type="checkbox" name="timpa"> ${o.target === 'pengadaanItem' ? 'Ganti semua item yang ada' : 'Perbarui data yang sudah ada'}</label><button class="btn" data-x>Tutup</button><button class="btn" data-run="1">${ic('search', 'sm')}Pindai</button><button class="btn pri" data-run="0">${ic('upload', 'sm')}Jalankan Impor</button>` });
+      foot: `${o.target === 'rup' ? `<label class="mini" style="margin-right:auto;display:flex;gap:6px;align-items:center">Baris tanpa kolom jenis dianggap ${selectHtml('jenisBawaan', [['PENYEDIA', 'RUP Penyedia'], ['SWAKELOLA', 'RUP Swakelola']], (o.extra && o.extra.jenis) || 'PENYEDIA')}<input type="checkbox" name="timpa" class="hidden"></label>` : `<label class="check" style="margin-right:auto"><input type="checkbox" name="timpa"> ${o.target === 'pengadaanItem' ? 'Ganti semua item yang ada' : 'Perbarui data yang sudah ada'}</label>`}<button class="btn" data-x>Tutup</button><button class="btn" data-run="1">${ic('search', 'sm')}Pindai</button><button class="btn pri" data-run="0">${ic('upload', 'sm')}Jalankan Impor</button>` });
     const prev = $('#impPrev', m.el);
     const vBox = $('#impVersi', m.el);
     const draw = () => {
@@ -474,11 +514,13 @@ const Impor = {
       if (st.sipd) {
         const ok = st.sipd.filter((x) => x.h); if (!ok.length) { toast('Tidak ada dokumen SIPD yang terbaca.', 'warn'); return; }
         const vv = formVals(vBox);
-        if (!vv.Jenis_Versi) { toast('Pilih jenis dokumen: DPA Murni, Pergeseran, atau Perubahan.', 'warn'); return; }
-        if (!vv.Tgl_Penetapan) { toast('Isi tanggal penetapan dokumen.', 'warn'); return; }
-        if (!vv.Ditetapkan) { toast('Centang konfirmasi bahwa dokumen sudah ditandatangani dan bertanggal penetapan.', 'warn'); return; }
-        const nmV = { MURNI: 'DPA Murni', PERGESERAN: 'DPA Pergeseran', PERUBAHAN: 'DPA Perubahan' }[vv.Jenis_Versi];
-        if (!dry && !(await confirmBox('Impor ' + ok.length + ' Sub Kegiatan sebagai <b>' + nmV + '</b> (ditetapkan ' + esc(tglP(vv.Tgl_Penetapan)) + ')?' + (hanyaSipd ? ' Sub Kegiatan yang Verifikator/PIC-nya bukan Anda menjadi <b>usulan</b> dan baru diterapkan setelah diverifikasi.' : '') + (vv.Jenis_Versi === 'MURNI' ? (timpa ? ' DPA Murni yang sudah ada akan diganti (versi lama disimpan di arsip).' : '') : ' Pagu Sub Kegiatan yang sudah ada diganti dengan nilai Sesudah; versi sebelumnya disimpan. Rekening yang realisasinya melebihi pagu baru masuk Tindak Lanjut Pagu.'), { ok: 'Jalankan' }))) return;
+        if (!vv.Jenis_Versi) { toast('Pilih jenis dokumen: RKA Final, DPA Murni, Pergeseran, atau Perubahan.', 'warn'); return; }
+        if (!vv.Tgl_Penetapan) { toast('Isi tanggal ' + (vv.Jenis_Versi === 'RKA_FINAL' ? 'dokumen RKA Final.' : 'penetapan dokumen.'), 'warn'); return; }
+        if (!vv.Ditetapkan && vv.Jenis_Versi !== 'RKA_FINAL') { toast('Centang konfirmasi bahwa dokumen sudah ditandatangani dan bertanggal penetapan.', 'warn'); return; }
+        const nmV = K.VERSI[vv.Jenis_Versi];
+        const ketV = vv.Jenis_Versi === 'RKA_FINAL' ? ' Sub Kegiatan yang belum punya DPA memakai RKA Final ini sebagai pagu aktif (kontrak dan SP2D menunggu DPA). Sub Kegiatan yang sudah ber-DPA tidak berubah; RKA Final disimpan sebagai acuan pagu RUP sampai DPA berikutnya diimpor.'
+          : vv.Jenis_Versi === 'MURNI' ? (timpa ? ' DPA Murni yang sudah ada akan diganti (versi lama disimpan di arsip).' : ' Sub Kegiatan yang baru ber-RKA Final diganti DPA Murni ini.') : ' Pagu Sub Kegiatan yang sudah ada diganti dengan nilai Sesudah; versi sebelumnya disimpan. Rekening yang realisasinya melebihi pagu baru masuk Tindak Lanjut Pagu.';
+        if (!dry && !(await confirmBox('Impor ' + ok.length + ' Sub Kegiatan sebagai <b>' + nmV + '</b> (' + (vv.Jenis_Versi === 'RKA_FINAL' ? 'tanggal ' : 'ditetapkan ') + esc(tglP(vv.Tgl_Penetapan)) + ')?' + (hanyaSipd ? ' Sub Kegiatan yang Verifikator/PIC-nya bukan Anda menjadi <b>usulan</b> dan baru diterapkan setelah diverifikasi.' : '') + ketV, { ok: 'Jalankan' }))) return;
         b.classList.add('busy'); const r = await api('dpa.imporSipd', { Tahun: S.tahun, dryRun: dry, timpa, Jenis_Versi: vv.Jenis_Versi, Tgl_Penetapan: vv.Tgl_Penetapan, No_Dokumen: vv.No_Dokumen, Ditetapkan: !!vv.Ditetapkan, daftar: ok.map((x) => ({ subkeg: x.h.subkeg, rincian: x.h.rincian, perubahan: !!x.h.perubahan })) }); b.classList.remove('busy');
         const box = $('#impRes', m.el);
         if (!r.success) { box.innerHTML = `<div class="note err">${ic('warn', 'sm')}<div>${esc(r.message)}</div></div>`; return; }
@@ -489,6 +531,7 @@ const Impor = {
         return;
       }
       if (hanyaSipd) { toast('Pilih PDF RKA/DPA Rincian Belanja dari SIPD-RI.', 'warn'); return; }
+      if (o.target === 'rup') return this.jalankanRup(m, st, dry, b);
       if (st.data) {
         const rows = this.hasil(); if (!rows.length) { toast('Belum ada baris yang valid. Petakan kolom wajib (bertanda *).', 'warn'); return; }
         const miss = def.wajib.filter((k) => !st.dpa && st.map.indexOf(k) < 0); if (miss.length) { toast('Kolom wajib belum dipetakan: ' + miss.join(', '), 'warn'); return; }

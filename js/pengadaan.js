@@ -4,6 +4,7 @@
    HPS, Spesifikasi Teknis — impor Excel/Word/PDF, cetak Word/Excel/PDF, arsip.
    v1.5.0: paket diverifikasi PIC (Kabid/Ka UPTD).
    v1.6.0: Staf mengisi → Diajukan ke Kasi/Kasubag TU (Verifikator) → Diteruskan ke PIC → Diverifikasi; Kasi boleh mengisi sendiri.
+   v1.7.0: paket dibuat dari RUP terverifikasi (field inti mengikuti RUP); paket Swakelola tanpa kontrak; paket dibekukan saat RUP berubah.
    ===================================================================== */
 'use strict';
 const PK = {
@@ -47,8 +48,8 @@ Pages.add({
       $('#tbl').innerHTML = `<div class="tw"><table class="t"><thead><tr><th>Paket pekerjaan</th><th>Sub kegiatan</th><th>Jenis / metode</th><th class="n">Pagu paket (Rp)</th><th class="n">HPS / Ref. Harga (Rp)</th><th class="c">Dokumen</th><th class="c">Status</th><th></th></tr></thead><tbody>${rows.map((p) => {
         const sk = Store.get('subkeg', p.ID_SubKeg) || {}, it = PK.items(p.ID_Paket), k = p.ID_Kontrak ? Store.get('kontrak', p.ID_Kontrak) : null, lebih = num(p.Nilai_HPS) > num(p.Pagu_Paket);
         const dot = (ok, t) => `<span class="chip ${ok ? 'ok' : 'slate'}" title="${t}">${ok ? '✓' : '·'} ${t}</span>`;
-        return `<tr class="click ${lebih ? 'flag' : ''}" data-id="${esc(p.ID_Paket)}"><td style="min-width:220px"><b>${esc(p.Nama_Paket)}</b>${p.Kode_Rekening ? `<span class="sub mono">Rek. ${esc(p.Kode_Rekening)}</span>` : ''}<span class="sub">${p.Nomor_Instruksi ? 'Instruksi ' + esc(p.Nomor_Instruksi) + ' · ' + tgl(p.Tgl_Instruksi) : 'Belum ada nomor instruksi'}</span>${k ? `<span class="sub c-ok">${ic('link', 'sm')} ${esc(k.No_SPK)}</span>` : ''}</td>
-          <td style="min-width:180px"><span class="mono c-warn">${esc(sk.Kode_SubKeg || '')}</span><span class="sub">${esc(sk.Nama_SubKegiatan || '-')}</span></td><td>${esc(PK.JENIS[p.Jenis_Pengadaan] || '-')}<span class="sub">${esc(p.Metode || '')}</span></td>
+        return `<tr class="click ${lebih ? 'flag' : ''}" data-id="${esc(p.ID_Paket)}"><td style="min-width:220px"><b>${esc(p.Nama_Paket)}</b>${p.Kode_Rekening ? `<span class="sub mono">Rek. ${esc(p.Kode_Rekening)}${p.Kode_RUP ? ' · RUP ' + esc(p.Kode_RUP) : ''}</span>` : ''}${RUP.wajib() && !p.ID_RUP && p.Status !== 'BATAL' ? `<span class="sub">${chip('belum terhubung RUP', 'warn')}</span>` : ''}${p.Tunggu_RUP === 'YA' ? `<span class="sub">${chip('dibekukan · RUP berubah', 'warn')}</span>` : ''}<span class="sub">${p.Nomor_Instruksi ? 'Instruksi ' + esc(p.Nomor_Instruksi) + ' · ' + tgl(p.Tgl_Instruksi) : 'Belum ada nomor instruksi'}</span>${k ? `<span class="sub c-ok">${ic('link', 'sm')} ${esc(k.No_SPK)}</span>` : ''}</td>
+          <td style="min-width:180px"><span class="mono c-warn">${esc(sk.Kode_SubKeg || '')}</span><span class="sub">${esc(sk.Nama_SubKegiatan || '-')}</span></td><td>${p.Jenis_RUP === 'SWAKELOLA' ? 'Swakelola' : esc(PK.JENIS[p.Jenis_Pengadaan] || '-')}<span class="sub">${esc(p.Jenis_RUP === 'SWAKELOLA' ? '' : p.Metode || '')}</span></td>
           <td class="n">${fmtN(p.Pagu_Paket)}</td><td class="n"><b class="${lebih ? 'c-err' : ''}">${fmtN(p.Nilai_HPS)}</b><span class="sub">${it.length} item · PPN ${fmtN(p.PPN_Persen)}%</span></td>
           <td class="c" style="white-space:nowrap">${dot(!!p.Nomor_Instruksi, 'Instruksi')} ${dot(it.length > 0, Aturan.harga(p).kode === 'REF' ? 'Ref. Harga' : Aturan.harga(p).kode === 'PAGU' ? 'Pagu' : 'HPS')} ${dot(it.some((i) => i.Spesifikasi), 'Spek')}</td><td class="c">${stChip(PK.ST, p.Status)}${Verif.chip(p) ? '<span class="sub">' + Verif.chip(p) + '</span>' : ''}${p._pending ? '<span class="sub">menyimpan…</span>' : ''}</td><td class="acts"><button class="btn ghost icon" data-id="${esc(p.ID_Paket)}" title="Buka">${ic('right', 'sm')}</button></td></tr>`; }).join('')}</tbody></table></div>`;
     };
@@ -70,11 +71,18 @@ Pages.add({
     const p = Store.get('pengadaan', q.id), sk = Store.get('subkeg', p.ID_SubKeg) || {}, bisa = PK.bisaUbah(p);
     st.tab = q.tab || st.tab || 'instruksi'; if (st.dirtyId !== p.ID_Paket) { st.items = null; st.dirtyId = p.ID_Paket; }
     const k = p.ID_Kontrak ? Store.get('kontrak', p.ID_Kontrak) : null, hg = Aturan.harga(p);
+    /* v1.7.0: rantai RUP → paket → kontrak/SP2D */
+    const wr = RUP.wajib(), swa = p.Jenis_RUP === 'SWAKELOLA', ru = p.ID_RUP ? Store.get('rup', p.ID_RUP) : null, gb = RUP.gerbang(p, swa ? 'SP2D' : 'kontrak dan SP2D');
+    const bisaKontrak = bisa && Calc.verif(sk) && !swa && p.Status !== 'BATAL' && (!wr || !gb), bisaSp = swa && Can.inputReal(sk) && Calc.verif(sk) && p.Status !== 'BATAL' && !gb;
+    const rupNote = !wr ? '' : p.Tunggu_RUP === 'YA' ? `<div class="note warn mb" data-paket-beku>${ic('warn', 'sm')}<div><b>Paket dibekukan.</b> RUP-nya sedang diubah dan menunggu verifikasi; kontrak, progres, dan SP2D paket ditahan. ${ru ? `<a href="#/rup?id=${esc(ru.ID_RUP)}">Buka RUP</a>.` : ''}${p.Catatan_RUP ? `<div class="mini mt-s">${esc(p.Catatan_RUP)}</div>` : ''}</div></div>`
+      : !p.ID_RUP && p.Status !== 'BATAL' ? `<div class="note warn mb" data-paket-tanpa-rup>${ic('warn', 'sm')}<div><b>Paket belum terhubung ke RUP.</b> Kontrak, progres, dan SP2D paket ditahan sampai paket ditautkan ke RUP terverifikasi${bisa ? ' (tombol <b>Ubah paket</b> → Tautkan ke RUP)' : ''}.</div></div>`
+      : p.Catatan_RUP && /RUP berubah|penambahan pagu/.test(p.Catatan_RUP) ? `<div class="note info mb">${ic('info', 'sm')}<div>${esc(p.Catatan_RUP)}</div></div>`
+      : gb && !Verif.tahap('paket', Verif.st(p)) ? `<div class="note info mb">${ic('info', 'sm')}<div>${esc(gb)}</div></div>` : '';
     Alur.pilihPaket(p);
     el.innerHTML = Alur.bar('pengadaan') + `<div class="row mb-s no-print"><a class="btn sm ghost" href="#/pengadaan">${ic('left', 'sm')}Daftar paket</a></div>` +
-      ph({ eyebrow: (PK.JENIS[p.Jenis_Pengadaan] || 'Pengadaan') + ' · ' + (p.Metode || 'metode belum diisi'), eyebrowIc: 'gavel', title: p.Nama_Paket, desc: `${esc(skLabel(sk))}${p.Kode_Rekening ? ` · Rek. <span class="mono">${esc(p.Kode_Rekening)}</span>` : ''} · Pagu paket <b>${rp(p.Pagu_Paket)}</b> · ${hg.singkat} <b>${rp(p.Nilai_HPS)}</b>`,
-        acts: `${stChip(PK.ST, p.Status)}${bisa ? `<button class="btn" data-act="edit">${ic('edit', 'sm')}Ubah paket</button>` : ''}${k ? `<a class="btn" href="#/kontrak?id=${esc(k.ID_Kontrak)}">${ic('link', 'sm')}${esc(k.No_SPK)}</a>` : (bisa && Calc.verif(sk) ? `<button class="btn gold" data-act="kontrak">${ic('kontrak', 'sm')}Buat Kontrak</button>` : '')}` }) +
-      Verif.banner('paket', p, bisa) +
+      ph({ eyebrow: (swa ? 'Swakelola tipe ' + ((ru && ru.Tipe_Swakelola) || '-') : (PK.JENIS[p.Jenis_Pengadaan] || 'Pengadaan') + ' · ' + (p.Metode || 'metode belum diisi')), eyebrowIc: 'gavel', title: p.Nama_Paket, desc: `${esc(skLabel(sk))}${p.Kode_Rekening ? ` · Rek. <span class="mono">${esc(p.Kode_Rekening)}</span>` : ''}${ru ? ` · RUP <a href="#/rup?id=${esc(ru.ID_RUP)}" class="mono">${esc(ru.Kode_RUP || 'tanpa kode')}</a>` : ''} · Pagu paket <b>${rp(p.Pagu_Paket)}</b> · ${hg.singkat} <b>${rp(p.Nilai_HPS)}</b>`,
+        acts: `${stChip(PK.ST, p.Status)}${bisa ? `<button class="btn" data-act="edit">${ic('edit', 'sm')}Ubah paket</button>` : ''}${k ? `<a class="btn" href="#/kontrak?id=${esc(k.ID_Kontrak)}">${ic('link', 'sm')}${esc(k.No_SPK)}</a>` : bisaKontrak ? `<button class="btn gold" data-act="kontrak">${ic('kontrak', 'sm')}Buat Kontrak</button>` : bisaSp ? `<button class="btn gold" data-act="sp2d">${ic('receipt', 'sm')}Catat SP2D</button>` : ''}` }) +
+      Verif.banner('paket', p, bisa) + rupNote + (swa ? `<div class="note info mb" data-paket-swakelola>${ic('info', 'sm')}<div><b>Paket Swakelola</b>: tidak dibuatkan kontrak. Pembayaran dicatat sebagai SP2D pada paket ini (Realisasi → Catat SP2D → pilih paket); total SP2D tidak boleh melebihi pagu paket (${rp(p.Pagu_Paket)}, sudah ${rp(RUP.sp2dPaket(p.ID_Paket))}).</div></div>` : '') +
       (Aturan.periksaHtml(p) ? `<div class="mb" id="pkPeriksa">${Aturan.periksaHtml(p)}</div>` : '') +
       (num(p.Nilai_HPS) > num(p.Pagu_Paket) ? `<div class="note err mb">${ic('warn', 'sm')}<div>Nilai ${hg.singkat} (${rp(p.Nilai_HPS)}) melebihi pagu paket (${rp(p.Pagu_Paket)}). Tinjau kembali harga atau volume.</div></div>` : '') +
       `<div class="card"><div class="tabs">${[['instruksi', 'send', 'Instruksi PPK'], ['hps', 'receipt', hg.singkat], ['spek', 'doc', 'Spesifikasi Teknis'], ['saran', 'checklist', 'Dokumen Disarankan'], ['arsip', 'arsip', 'Dokumen & Arsip']].map((t) => `<button data-tab="${t[0]}" class="${st.tab === t[0] ? 'on' : ''}">${ic(t[1], 'sm')}${t[2]}</button>`).join('')}</div><div class="card-b" id="pkBody"></div></div>`;
@@ -84,7 +92,8 @@ Pages.add({
       const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
       if (t.dataset.tab) { if (st.items && !confirm('Perubahan item belum disimpan. Pindah tab?')) return; st.items = null; st.tab = t.dataset.tab; history.replaceState(null, '', '#/pengadaan?id=' + p.ID_Paket); App.refresh(); }
       if (t.dataset.act === 'edit') Pages.formPaket(p);
-      if (t.dataset.act === 'kontrak' && !Calc.verif(p) && !confirm('Paket ini belum diverifikasi PIC. Tetap buat kontrak?')) return;
+      if (t.dataset.act === 'kontrak' && !RUP.wajib() && !Calc.verif(p) && !confirm('Paket ini belum diverifikasi PIC. Tetap buat kontrak?')) return;
+      if (t.dataset.act === 'sp2d') { Pages.formSp2d(sk, null, { ID_Paket: p.ID_Paket, kode: Calc.rekPaket(p), Uraian: 'Pembayaran ' + DpaPilih.pot(p.Nama_Paket, 80) }); return; }
       if (t.dataset.act === 'kontrak') Pages.formKontrak(null, { ID_SubKeg: p.ID_SubKeg, ID_Paket: p.ID_Paket, Uraian_Pekerjaan: p.Nama_Paket, Metode: p.Metode, Status: 'AKTIF' });
     };
   },
@@ -97,7 +106,7 @@ Pages.add({
     b.innerHTML = `<div class="grid g-73"><div><form class="fg" id="fIns">
         ${fld({ name: 'Nomor_Instruksi', label: 'Nomor instruksi', value: p.Nomor_Instruksi, span: 's8', ro: !bisa, ph: '027/…/PPK-DISHUB/2026' })}${fld({ name: 'Tgl_Instruksi', label: 'Tanggal', type: 'date', value: p.Tgl_Instruksi, span: 's4', ro: !bisa })}
         ${ttdHtml}
-        ${fld({ name: 'Kode_RUP', label: 'Kode RUP', value: p.Kode_RUP, span: 's4', ro: !bisa, ph: 'contoh 68660530' })}${fld({ name: 'Kualifikasi', label: 'Kualifikasi usaha', type: 'select', value: p.Kualifikasi, span: 's4', dis: !bisa, opts: [['', '— pilih —']].concat(PK.KUALIFIKASI.map((x) => [x, x])) })}${fld({ name: 'Ijin_Usaha', label: 'Ijin usaha', value: p.Ijin_Usaha, span: 's4', ro: !bisa, ph: 'KBLI …' })}
+        ${fld({ name: 'Kode_RUP', label: 'Kode RUP', value: p.Kode_RUP, span: 's4', ro: !bisa || (RUP.wajib() && !!p.ID_RUP), ph: 'contoh 68660530', hint: RUP.wajib() && p.ID_RUP ? 'Mengikuti RUP (ubah di menu RUP).' : '' })}${fld({ name: 'Kualifikasi', label: 'Kualifikasi usaha', type: 'select', value: p.Kualifikasi, span: 's4', dis: !bisa, opts: [['', '— pilih —']].concat(PK.KUALIFIKASI.map((x) => [x, x])) })}${fld({ name: 'Ijin_Usaha', label: 'Ijin usaha', value: p.Ijin_Usaha, span: 's4', ro: !bisa, ph: 'KBLI …' })}
         ${fld({ name: 'Dasar_Instruksi', label: 'Dasar (satu per baris, dinomori otomatis saat cetak)', type: 'textarea', rows: 6, value: p.Dasar_Instruksi || S.settings.DASAR_INSTRUKSI || '', ro: !bisa, max: 5000, hint: 'Bawaan diambil dari Pengaturan → Umum → Dasar instruksi. Tambahkan nomor DPA/DPPA bila perlu.' })}<div class="f" id="cekDasarIns">${Aturan.cekDasarHtml(p.Dasar_Instruksi || S.settings.DASAR_INSTRUKSI, p.Tgl_Instruksi)}</div>
         ${fld({ name: 'Isi_Instruksi', label: 'Catatan / instruksi tambahan (opsional)', type: 'textarea', rows: 4, value: p.Isi_Instruksi, ro: !bisa, max: 20000 })}</form>
         ${bisa ? `<div class="row mt"><button class="btn" data-ins="impor">${ic('upload', 'sm')}Isi otomatis dari dokumen Instruksi (Word/Excel/PDF)</button><input type="file" id="fileIns" class="hidden" accept=".docx,.xlsx,.xls,.pdf,.txt"><span class="spacer"></span><button class="btn" data-ins="simpan">${ic('save', 'sm')}Simpan</button>${p.Status === 'DRAF' ? `<button class="btn pri" data-ins="terbit">${ic('send', 'sm')}Simpan & Tandai Diinstruksikan</button>` : ''}</div>` : ''}</div>
@@ -242,21 +251,53 @@ Pages.add({
   }
 });
 
+/** v1.7.0: paket baru dipilih dari RUP terverifikasi yang belum menjadi paket */
+Pages.pilihRupPaket = function (prefill) {
+  prefill = prefill || {};
+  let semua = !prefill.ID_SubKeg;
+  const m = modal({ title: 'Buat Paket dari RUP', icon: 'gavel', size: 'lg', body: '<div id="prBox"></div>', foot: `<a class="btn" href="#/rup" data-x>${ic('task', 'sm')}Buka menu RUP</a><button class="btn" data-x>Tutup</button>` });
+  const draw = () => {
+    const list = RUP.siapPaket(semua ? '' : prefill.ID_SubKeg), sk = prefill.ID_SubKeg ? Store.get('subkeg', prefill.ID_SubKeg) : null;
+    m.el.querySelector('#prBox').innerHTML = `<div class="note info mb-s">${ic('info', 'sm')}<div>Paket pengadaan dibuat dari <b>RUP yang sudah diverifikasi</b>. Nama, kode rekening, pagu, Kode RUP, jenis, dan metode paket mengikuti RUP; perubahan dilakukan lewat RUP dan diverifikasi ulang.</div></div>
+      ${sk ? `<div class="row mb-s">${semua ? `<button class="btn sm ghost" data-pr-sk>Hanya ${esc(sk.Kode_SubKeg)}</button>` : `${chip('Sub Kegiatan ' + sk.Kode_SubKeg, 'gold')}<button class="btn sm ghost" data-pr-semua>Tampilkan semua</button>`}</div>` : ''}
+      ${list.length ? `<div class="tw" style="max-height:420px;overflow:auto"><table class="t light"><thead><tr><th>Kode RUP</th><th>Nama paket</th><th>Jenis</th><th class="n">Pagu (Rp)</th><th></th></tr></thead><tbody>${list.map((r) => { const s = Store.get('subkeg', r.ID_SubKeg) || {};
+        return `<tr><td class="mono">${esc(r.Kode_RUP || '-')}</td><td><b>${esc(r.Nama_Paket)}</b><span class="sub mono">${esc(s.Kode_SubKeg || '')} · Rek. ${esc(r.Kode_Rekening)}</span></td><td>${RUP.swa(r) ? 'Swakelola tipe ' + esc(r.Tipe_Swakelola) : esc(RUP.jenisPengadaan(r)) + '<span class="sub">' + esc(r.Metode_Pemilihan || '') + '</span>'}</td><td class="n">${fmtN(r.Pagu)}</td><td class="acts"><button class="btn sm pri" data-pr="${esc(r.ID_RUP)}">Pilih</button></td></tr>`; }).join('')}</tbody></table></div>`
+        : emptyBox('Belum ada RUP siap dibuat paket', 'RUP harus sudah diverifikasi PIC (Kabid) dan belum menjadi paket. Tambah atau ajukan RUP di menu Rencana Umum Pengadaan.')}`;
+  };
+  draw();
+  m.el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-pr-semua]')) { semua = true; draw(); return; }
+    if (e.target.closest('[data-pr-sk]')) { semua = false; draw(); return; }
+    const b = e.target.closest('[data-pr]'); if (!b) return;
+    const r = Store.get('rup', b.dataset.pr); m.close();
+    const lain = Object.assign({}, prefill); ['ID_SubKeg', 'Kode_Rekening', 'Nama_Paket', 'Pagu_Paket', 'Kode_RUP', 'Metode', 'Jenis_Pengadaan'].forEach((k) => { delete lain[k]; });
+    Pages.formPaket(null, Object.assign(lain, RUP.kePaket(r)));
+  });
+};
+
 Pages.formPaket = function (p, prefill) {
-  const baru = !p; p = Object.assign({ Jenis_Pengadaan: 'BARANG', PPN_Persen: 11, Status: 'DRAF', Harga_Termasuk_PPN: 'YA' }, p || {}, prefill || {});
+  const baru = !p, asal = p || null; p = Object.assign({ Jenis_Pengadaan: 'BARANG', PPN_Persen: 11, Status: 'DRAF', Harga_Termasuk_PPN: 'YA' }, p || {}, prefill || {});
+  /* v1.7.0: dengan Wajib RUP, paket baru harus dipilih dari RUP terverifikasi; field inti paket bertaut RUP dikunci */
+  const wr = RUP.wajib();
+  if (wr && baru && !p.ID_RUP) return Pages.pilihRupPaket(prefill || {});
+  const ru = p.ID_RUP ? Store.get('rup', p.ID_RUP) : null, kunci = wr && !!p.ID_RUP, swa = (ru ? RUP.swa(ru) : p.Jenis_RUP === 'SWAKELOLA');
+  if (swa) { p.Jenis_Pengadaan = ''; p.Metode = 'Swakelola'; }
   const sks = S.t.subkeg.filter((s) => (Can.editKontrak(s) && Calc.verif(s)) || s.ID_SubKeg === p.ID_SubKeg).sort(byKey('Kode_SubKeg'));
   if (!sks.length) { toast('Belum ada Sub Kegiatan terverifikasi di bidang Anda.', 'warn'); return; }
   const stLama = baru ? '' : Verif.st(p);
-  const m = modal({ title: baru ? 'Tambah Paket Pengadaan' : 'Ubah Paket', icon: 'gavel', size: 'lg',
-    body: `<div id="pVerifInfo"></div><form class="fg">${fld({ name: 'ID_SubKeg', label: 'Sub Kegiatan DPA', type: 'select', value: p.ID_SubKeg, req: true, opts: [['', '— pilih —']].concat(sks.map((s) => [s.ID_SubKeg, skLabel(s)])) })}
-      <div class="f" id="pDpa"></div>
-      ${fld({ name: 'Nama_Paket', label: 'Nama paket pekerjaan', value: p.Nama_Paket, req: true, hint: 'Sebaiknya sama dengan uraian di DPA — pilih dari daftar di atas.' })}
-      ${fld({ name: 'Kode_Rekening', label: 'Kode rekening belanja', value: p.Kode_Rekening, span: 's6', ph: '5.1.02.01.001.00024', hint: 'Terisi otomatis dari pilihan DPA. Lebih dari satu: pisahkan dengan koma.' })}${fld({ name: 'Kode_RUP', label: 'Kode RUP', value: p.Kode_RUP, span: 's6', ph: 'dari SIRUP' })}
-      ${fld({ name: 'Jenis_Pengadaan', label: 'Jenis pengadaan', type: 'select', value: p.Jenis_Pengadaan, span: 's4', opts: Object.keys(PK.JENIS).map((k) => [k, PK.JENIS[k]]) })}${fld({ name: 'Metode', label: 'Metode pemilihan', type: 'select', value: p.Metode, span: 's4', opts: [['', '— pilih —']].concat(K.METODE.map((x) => [x, x]), p.Metode && K.METODE.indexOf(p.Metode) < 0 ? [[p.Metode, p.Metode + ' (data lama)']] : []) })}${fld({ name: 'Status', label: 'Status', type: 'select', value: p.Status, span: 's4', opts: Object.keys(PK.ST).filter((k) => k !== 'SELESAI' || p.Status === 'SELESAI').map((k) => [k, PK.ST[k][0]]) })}
+  const tautan = wr && !baru && !(asal && asal.ID_RUP) ? RUP.siapPaket(p.ID_SubKeg).filter((r) => !p.ID_Kontrak || !RUP.swa(r)) : [];
+  const m = modal({ title: baru ? (kunci ? 'Buat Paket dari RUP' : 'Tambah Paket Pengadaan') : 'Ubah Paket', icon: 'gavel', size: 'lg',
+    body: `<div id="pVerifInfo"></div>${kunci ? `<div class="note ${swa ? 'info' : 'ok'} mb-s" data-paket-rup>${ic('link', 'sm')}<div>Mengikuti RUP <b class="mono">${esc((ru && ru.Kode_RUP) || p.Kode_RUP || '-')}</b>${ru ? ` — <a href="#/rup?id=${esc(ru.ID_RUP)}" data-x>${esc(DpaPilih.pot(ru.Nama_Paket, 60))}</a>` : ''}${swa ? ' · <b>Swakelola</b> (tanpa kontrak)' : ''}. Sub Kegiatan, nama, rekening, pagu, Kode RUP, jenis, dan metode dikunci; ubah lewat menu RUP.${asal && asal.ID_RUP ? ' Pilihan RUP tidak dapat diganti.' : ''}</div></div>` : ''}
+      ${tautan.length || (wr && !baru && !p.ID_RUP) ? `<div class="f mb-s" data-tautkan><label>Tautkan ke RUP terverifikasi</label>${selectHtml('pilihRup', [['', tautan.length ? '— pilih RUP —' : '— belum ada RUP terverifikasi untuk Sub Kegiatan ini —']].concat(tautan.map((r) => [r.ID_RUP, (r.Kode_RUP || '-') + ' · ' + DpaPilih.pot(r.Nama_Paket, 60) + ' · ' + rp(r.Pagu)])), '')}<div class="hint">Paket lama tanpa RUP belum boleh berkontrak/SP2D. Setelah ditautkan, isian inti paket mengikuti RUP.</div></div>` : ''}
+      <form class="fg">${fld({ name: 'ID_SubKeg', label: 'Sub Kegiatan DPA', type: 'select', value: p.ID_SubKeg, req: true, dis: kunci, opts: [['', '— pilih —']].concat(sks.map((s) => [s.ID_SubKeg, skLabel(s)])) })}
+      <div class="f ${kunci ? 'hidden' : ''}" id="pDpa"></div>
+      ${fld({ name: 'Nama_Paket', label: 'Nama paket pekerjaan', value: p.Nama_Paket, req: true, ro: kunci, hint: kunci ? '' : 'Sebaiknya sama dengan uraian di DPA — pilih dari daftar di atas.' })}
+      ${fld({ name: 'Kode_Rekening', label: 'Kode rekening belanja', value: p.Kode_Rekening, span: 's6', ro: kunci, ph: '5.1.02.01.001.00024', hint: kunci ? '' : 'Terisi otomatis dari pilihan DPA. Lebih dari satu: pisahkan dengan koma.' })}${fld({ name: 'Kode_RUP', label: 'Kode RUP', value: p.Kode_RUP, span: 's6', ro: kunci, ph: 'dari SIRUP' })}
+      ${swa ? `<input type="hidden" name="Jenis_Pengadaan" value=""><div class="f s4"><label>Jenis</label><input class="in" value="Swakelola tipe ${esc((ru && ru.Tipe_Swakelola) || '-')}" readonly></div>` : fld({ name: 'Jenis_Pengadaan', label: 'Jenis pengadaan', type: 'select', value: p.Jenis_Pengadaan, span: 's4', dis: kunci, opts: Object.keys(PK.JENIS).map((k) => [k, PK.JENIS[k]]) })}${fld({ name: 'Metode', label: 'Metode pemilihan', type: 'select', value: p.Metode, span: 's4', dis: kunci, opts: [['', '— pilih —']].concat(K.METODE.map((x) => [x, x]), p.Metode && K.METODE.indexOf(p.Metode) < 0 ? [[p.Metode, p.Metode + ' (data lama)']] : []) })}${fld({ name: 'Status', label: 'Status', type: 'select', value: p.Status, span: 's4', opts: Object.keys(PK.ST).filter((k) => k !== 'SELESAI' || p.Status === 'SELESAI').map((k) => [k, PK.ST[k][0]]) })}
       ${fld({ name: 'Rancang_Bangun', label: 'Konstruksi terintegrasi rancang dan bangun', type: 'select', value: p.Rancang_Bangun || 'TIDAK', span: 's4 pk-ks', opts: [['TIDAK', 'Tidak'], ['YA', 'Ya (PerLKPP 3/2026 Lampiran III)']] })}${fld({ name: 'Sifat_Konstruksi', label: 'Sifat pekerjaan konstruksi', type: 'select', value: p.Sifat_Konstruksi, span: 's4 pk-ks', opts: K.SIFAT_KONSTRUKSI })}${fld({ name: 'Masa_Pemeliharaan_Bulan', label: 'Masa pemeliharaan (bulan)', value: p.Masa_Pemeliharaan_Bulan, span: 's4 pk-ks', ph: 'mis. 6' })}
       ${fld({ name: 'Metode_EP', label: 'Metode E-purchasing', type: 'select', value: p.Metode_EP, span: 's4 pk-ep', opts: K.METODE_EP })}${fld({ name: 'Kanal_EP', label: 'Sistem E-purchasing', type: 'select', value: p.Kanal_EP || 'KATALOG', span: 's4 pk-ep', opts: K.KANAL_EP })}${fld({ name: 'Harga_Tetap', label: 'Produk berharga tetap', type: 'select', value: p.Harga_Tetap || 'TIDAK', span: 's4 pk-ep', opts: [['TIDAK', 'Tidak'], ['YA', 'Ya, harga tetap']] })}
       ${fld({ name: 'Tersedia_Katalog', label: 'Barang/jasa tersedia di Katalog Elektronik?', type: 'select', value: p.Tersedia_Katalog, span: 's6 pk-nonep', opts: K.TERSEDIA_KATALOG })}${fld({ name: 'Pelaksana_Pemilihan', label: 'Pelaksana pemilihan', type: 'select', value: p.Pelaksana_Pemilihan, span: 's6 pk-pel', opts: [['', 'Otomatis menurut aturan']].concat(Object.keys(K.PELAKSANA).map((k) => [k, K.PELAKSANA[k]])) })}
-      ${fld({ name: 'Pagu_Paket', label: 'Pagu paket', type: 'rp', value: p.Pagu_Paket, span: 's4', req: true })}${fld({ name: 'PPN_Persen', label: 'PPN (%)', type: 'pct', value: p.PPN_Persen, span: 's4', hint: 'Sesuaikan dengan ketentuan pajak yang berlaku' })}${fld({ name: 'Jangka_Waktu', label: 'Jangka waktu (hari kalender)', type: 'num', value: p.Jangka_Waktu, span: 's4' })}
+      ${fld({ name: 'Pagu_Paket', label: 'Pagu paket', type: 'rp', value: p.Pagu_Paket, span: 's4', req: true, ro: kunci })}${fld({ name: 'PPN_Persen', label: 'PPN (%)', type: 'pct', value: p.PPN_Persen, span: 's4', hint: 'Sesuaikan dengan ketentuan pajak yang berlaku' })}${fld({ name: 'Jangka_Waktu', label: 'Jangka waktu (hari kalender)', type: 'num', value: p.Jangka_Waktu, span: 's4' })}
       <div class="f" id="pBatas"></div>
       ${fld({ name: 'Harga_Termasuk_PPN', label: 'Harga satuan HPS', type: 'select', value: p.Harga_Termasuk_PPN || 'TIDAK', opts: [['YA', 'Sudah termasuk PPN (HPS = Σ volume × harga)'], ['TIDAK', 'Belum termasuk PPN (HPS = Σ × (1 + PPN))']] })}
       ${fld({ name: 'Kualifikasi', label: 'Kualifikasi usaha', type: 'select', value: p.Kualifikasi, span: 's6', opts: [['', '— pilih —']].concat(PK.KUALIFIKASI.map((x) => [x, x])) })}${fld({ name: 'Ijin_Usaha', label: 'Ijin usaha', value: p.Ijin_Usaha, span: 's6', ph: 'KBLI …' })}
@@ -281,7 +322,9 @@ Pages.formPaket = function (p, prefill) {
       if (j > 0 && (!now || now === paguAuto)) { f.Pagu_Paket.value = fmtN(j); paguAuto = j; }
       [f.Kode_Rekening, f.Pagu_Paket].forEach((x) => x.dispatchEvent(new Event('input', { bubbles: true })));
     } });
-  drawDpa(p.ID_SubKeg);
+  if (!kunci) drawDpa(p.ID_SubKeg);
+  const tk = m.el.querySelector('[name=pilihRup]');
+  if (tk) tk.onchange = () => { const r = Store.get('rup', tk.value); if (!r) return; const v = formVals(f); m.close(); Pages.formPaket(asal, Object.assign(v, RUP.kePaket(r))); };
   /* v1.2.6: peringatan batas nilai Pengadaan Langsung (nilai = HPS tersimpan, bila belum ada = pagu di formulir) */
   /* v1.2.9: tampilkan isian sesuai jenis/metode, lalu semua peringatan aturan (batas nilai, pelaksana, E-purchasing, Katalog, pemeliharaan) */
   const vis = () => { const j = f.Jenis_Pengadaan.value, me = f.Metode.value, ep = Aturan.epur(me);
@@ -301,8 +344,9 @@ Pages.formPaket = function (p, prefill) {
     const v = validate(m.el, { ID_SubKeg: req('Sub kegiatan'), Nama_Paket: req('Nama paket'), Kode_Rekening: (x) => (x && !String(x).split(/[,;\n]+/).map((y) => y.replace(/\s+/g, '')).filter(Boolean).every((y) => /^\d+(\.\d+)*$/.test(y)) ? 'Format kode rekening: angka bertitik, mis. 5.1.02.01.001.00024.' : ''), Pagu_Paket: (x) => (x > 0 ? '' : 'Pagu paket harus lebih dari 0.'), PPN_Persen: (x) => (x < 0 || x > 100 ? 'PPN 0–100%.' : ''), Masa_Pemeliharaan_Bulan: (x) => (x && !(/^\d{1,3}$/.test(String(x).trim()) && num(x) <= 120) ? 'Isi angka bulan 0–120, mis. 6.' : '') });
     if (!v) return;
     const sk = Store.get('subkeg', v.ID_SubKeg), lain = S.t.pengadaan.filter((x) => x.ID_SubKeg === v.ID_SubKeg && x.ID_Paket !== p.ID_Paket && x.Status !== 'BATAL').reduce((a, x) => a + num(x.Pagu_Paket), 0);
-    if (sk && lain + v.Pagu_Paket > num(sk.Pagu)) { toast(`Total pagu paket (${rp(lain + v.Pagu_Paket)}) melebihi pagu sub kegiatan (${rp(sk.Pagu)}).`, 'warn'); return; }
-    const data = Object.assign({}, p, v, { Tahun: S.tahun }); delete data._pending; if (baru) delete data.ID_Paket;
+    if (!kunci && sk && lain + v.Pagu_Paket > num(sk.Pagu)) { toast(`Total pagu paket (${rp(lain + v.Pagu_Paket)}) melebihi pagu sub kegiatan (${rp(sk.Pagu)}).`, 'warn'); return; }
+    const data = Object.assign({}, p, v, { Tahun: S.tahun }); delete data._pending; delete data.pilihRup; if (baru) delete data.ID_Paket;
+    if (p.ID_RUP) data.ID_RUP = p.ID_RUP;
     ['Status_Verifikasi', 'Catatan_Verifikasi', 'Diajukan_Oleh', 'Tgl_Diajukan', 'Diverifikasi_Oleh', 'Tgl_Verifikasi', 'Diteruskan_Oleh', 'Tgl_Diteruskan', 'Lewati_Verifikator'].forEach((x) => { delete data[x]; });
     const temp = Object.assign({}, data); data.ajukan = !!ajukan;
     m.close();

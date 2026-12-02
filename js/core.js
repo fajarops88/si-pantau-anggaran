@@ -4,9 +4,16 @@
    router hash, kalkulasi realisasi, grafik SVG, ekspor, utilitas UI.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 /** Riwayat versi frontend (terbaru di atas) — tampil di menu Profil → Riwayat Versi */
 const FE_RIWAYAT = [
+  { versi: '1.7.0', tanggal: '2026-12-02', catatan: ['Menu baru Rencana Umum Pengadaan (RUP) di antara Perencanaan dan Pengadaan, mengikuti format isian SIRUP: RUP Penyedia (jenis pengadaan, metode pemilihan, PDN, usaha kecil/koperasi, pengadaan berkelanjutan, Pra DIPA/DPA, jadwal pemanfaatan, kontrak, dan pemilihan) dan RUP Swakelola (tipe 1 = satuan kerja sendiri, tipe 2–4 = penyelenggara lain, jadwal pelaksanaan).',
+    'Alur menjadi Perencanaan (RKA Final → DPA Murni/Pergeseran/Perubahan) → RUP → Pengadaan → Kontrak → Realisasi → Evaluasi → Kesiapan Audit. RUP dicatat per kode rekening (satu rekening boleh beberapa RUP); total pagu RUP per rekening tidak boleh melebihi pagu RKA Final/DPA yang berlaku.',
+    'RUP diisi Staf dan diverifikasi tiga tingkat seperti paket (Kasi → Kabid). Paket pengadaan dibuat dari RUP terverifikasi (tombol Buat Paket dari RUP); nama, rekening, pagu, Kode RUP, jenis, dan metode paket mengikuti RUP dan ikut berubah saat perubahan RUP diverifikasi.',
+    'Perubahan RUP selain penambahan pagu membekukan paketnya: kontrak, progres, dan SP2D paket ditahan sampai RUP dan paket diverifikasi ulang. Penambahan pagu di rekening yang sama tidak membekukan.',
+    'Kontrak hanya untuk paket Penyedia yang sudah diverifikasi; paket Swakelola tidak dibuatkan kontrak. SP2D rekening yang punya RUP wajib memilih paket, dan total SP2D paket tidak boleh melebihi pagu paket.',
+    'Impor RKA Final dari SIPD-RI (pilihan manual saat impor) sebagai acuan RUP sebelum DPA ditetapkan. Sub Kegiatan yang baru ber-RKA Final belum dapat berkontrak atau mencatat SP2D.',
+    'Impor laporan RUP dari Excel/CSV SIRUP (dicocokkan lewat MAK atau Kode Sub Kegiatan + kode rekening), serta Laporan RUP: daftar paket dan detail per paket, masing-masing dapat dicetak PDF dan diunduh Excel oleh semua peran.'] },
   { versi: '1.6.1', tanggal: '2026-11-30', catatan: ['Pejabat penanda tangan dokumen diatur Admin di Pengaturan → Umum: PPK (Nama, NIP, Jabatan) dan Pejabat Pengadaan (Nama, NIP, Jabatan). Tidak perlu akun pengguna; perubahan tercatat di log audit.',
     'Formulir Instruksi PPK tidak lagi memilih PPK dan Pejabat Pengadaan per paket; penanda tangan ditampilkan dari Pengaturan. Semua dokumen (Instruksi, SPK, Surat Perjanjian, BAST, Kuitansi, dan lainnya) memakai isian ini.',
     'Nama Pejabat Pengadaan hanya diisikan ke dokumen bila pelaksana pemilihan Pejabat Pengadaan. Paket Pokja Pemilihan tetap ditujukan ke UKPBJ (Pengaturan → Tujuan surat ke UKPBJ); paket yang dilaksanakan PPK sendiri tidak memuat Pejabat Pengadaan.',
@@ -81,8 +88,8 @@ const K = {
     KEMBALI_KASI: ['Dikembalikan ke Kasi', 'err'] },
   /** v1.3.0 */
   ST_TL: { CEK_SP2D: ['Cek SP2D', 'err'], MENUNGGU_PENETAPAN: ['Menunggu penetapan', 'warn'], DITERIMA: ['Diterima dengan alasan', 'info'], SELESAI: ['Selesai', 'ok'] },
-  VERSI: { MURNI: 'DPA Murni', PERGESERAN: 'DPA Pergeseran', PERUBAHAN: 'DPA Perubahan' },
-  ST_VERSI: { AKTIF: ['Aktif', 'ok'], ARSIP: ['Arsip', 'slate'], DIBATALKAN: ['Dibatalkan', 'err'], USULAN: ['Usulan · menunggu verifikasi', 'warn'], DITOLAK: ['Usulan dikembalikan', 'err'] },
+  VERSI: { RKA_FINAL: 'RKA Final', MURNI: 'DPA Murni', PERGESERAN: 'DPA Pergeseran', PERUBAHAN: 'DPA Perubahan' },
+  ST_VERSI: { AKTIF: ['Aktif', 'ok'], ARSIP: ['Arsip', 'slate'], DIBATALKAN: ['Dibatalkan', 'err'], USULAN: ['Usulan · menunggu verifikasi', 'warn'], DITOLAK: ['Usulan dikembalikan', 'err'], RKA: ['RKA Final · acuan RUP', 'info'] },
   ST_CL: { LENGKAP: ['Lengkap', 'ok'], BELUM: ['Belum Lengkap', 'warn'], TIDAK_PERLU: ['Tidak Perlu', 'slate'] },
   METODE: ['E-Purchasing / E-Katalog', 'Pengadaan Langsung', 'Penunjukan Langsung', 'Tender Cepat', 'Tender', 'Seleksi', 'Swakelola', 'Lainnya'],
   /** v1.2.9: rincian paket menurut PerLKPP 2/2026 & 3/2026 */
@@ -90,10 +97,15 @@ const K = {
   KANAL_EP: [['KATALOG', 'Katalog Elektronik'], ['TOKO_DARING', 'Toko Daring (marketplace)']],
   PELAKSANA: { PP: 'Pejabat Pengadaan', POKJA: 'Pokja Pemilihan (melalui UKPBJ)', PPK: 'PPK (melaksanakan sendiri)' },
   TERSEDIA_KATALOG: [['', 'Belum dicek'], ['YA', 'Ya, tersedia di Katalog Elektronik'], ['TIDAK', 'Tidak tersedia']],
+  /** v1.7.0: Rencana Umum Pengadaan (format SIRUP) */
+  JENIS_RUP: { PENYEDIA: 'Penyedia', SWAKELOLA: 'Swakelola' },
+  METODE_RUP: ['E-Purchasing', 'Pengadaan Langsung', 'Penunjukan Langsung', 'Tender Cepat', 'Tender', 'Seleksi', 'Dikecualikan'],
+  TIPE_SWAKELOLA: { 1: 'Tipe 1 — oleh satuan kerja sendiri (penanggung jawab anggaran)', 2: 'Tipe 2 — oleh instansi/satuan kerja lain', 3: 'Tipe 3 — oleh Organisasi Kemasyarakatan', 4: 'Tipe 4 — oleh Kelompok Masyarakat' },
+  JP_RUP: { BARU: ['RUP baru', 'info'], PENAMBAHAN: ['Penambahan pagu', 'teal'], PERUBAHAN: ['Perubahan inti · paket dibekukan', 'warn'], KETERANGAN: ['Perubahan keterangan', 'slate'] },
   SIFAT_KONSTRUKSI: [['', '— pilih —'], ['PERMANEN', 'Permanen (pemeliharaan ≥ 6 bulan)'], ['SEMI_PERMANEN', 'Semi permanen (pemeliharaan ≥ 3 bulan)']],
   KEYS: { pengguna: 'Email', subkeg: 'ID_SubKeg', kontrak: 'ID_Kontrak', realisasi: 'ID', evaluasi: 'ID', arsip: 'ID_Dokumen',
     checklistMaster: 'Kode', checklist: 'ID', template: 'ID_Template', dokumen: 'ID', pengadaan: 'ID_Paket', pengadaanItem: 'ID', riwayatVersi: 'Versi',
-    sp2d: 'ID_SP2D', sp2dRincian: 'ID', versiAnggaran: 'ID_Versi', tindakLanjut: 'ID', paguRek: 'ID', progresKontrak: 'ID' },
+    sp2d: 'ID_SP2D', sp2dRincian: 'ID', versiAnggaran: 'ID_Versi', tindakLanjut: 'ID', paguRek: 'ID', progresKontrak: 'ID', rup: 'ID_RUP' },
   NUM: ['Pagu', 'Target', 'Nilai_Kontrak', 'Realisasi_Fisik', 'Realisasi_Keuangan', 'Bulan', 'Tahun', 'Triwulan', 'Ukuran', 'Urutan',
     'Rencana_TW1', 'Rencana_TW2', 'Rencana_TW3', 'Rencana_TW4', 'Pagu_Paket', 'PPN_Persen', 'Nilai_HPS', 'Jangka_Waktu', 'Volume', 'Harga_Satuan', 'No',
     'Pagu_Sebelum', 'Alokasi_Lalu', 'Alokasi_Depan', 'Jumlah_Rincian', 'Masa_Pemeliharaan_Bulan', 'Nilai', 'Nilai_Total', 'Realisasi', 'Selisih', 'Keuangan_Lama', 'Fisik']
@@ -444,6 +456,17 @@ const Calc = {
       if (k.Status !== 'PUTUS' && k.Status !== 'SELESAI' && fisik >= 100 && !k.Tgl_BAST) temuan.push(['info', 'Fisik sudah 100% tetapi BAST belum tercatat.']);
       if (k.Status === 'PUTUS') temuan.push(['warn', `Kontrak diputus: prestasi fisik ${pct(fisik)}, dibayar ${pct(bayarPct)}. Pastikan pembayaran sesuai prestasi dan sanksi sudah diproses.`]);
       if (k.Status !== 'DRAF' && !fk.bulan) temuan.push(['info', 'Progres fisik kontrak ini belum dicatat; angka fisik memakai realisasi Sub Kegiatan.']);
+      /* v1.7.0: rantai RUP → paket → kontrak (Kode RUP & pengumuman RUP adalah bukti perencanaan pengadaan) */
+      if (typeof RUP !== 'undefined' && RUP.wajib()) {
+        const pk = k.ID_Paket ? Store.get('pengadaan', k.ID_Paket) : null, ru = pk && pk.ID_RUP ? Store.get('rup', pk.ID_RUP) : null;
+        if (!pk) temuan.push(['err', 'Kontrak belum ditautkan ke paket pengadaan dari RUP. Rantai RUP → paket → kontrak belum lengkap.']);
+        else if (!ru) temuan.push(['err', `Paket "${pk.Nama_Paket}" belum terhubung ke RUP. Pastikan paket tercantum di SIRUP dan tautkan RUP-nya.`]);
+        else {
+          if (!ru.Kode_RUP) temuan.push(['warn', 'RUP paket kontrak ini belum berkode RUP SIRUP.']);
+          if (pk.Tunggu_RUP === 'YA') temuan.push(['warn', 'RUP paket kontrak ini sedang diubah dan menunggu verifikasi; progres dan SP2D ditahan.']);
+          if (k.Status !== 'PUTUS' && num(k.Nilai_Kontrak) > num(ru.Pagu) + 0.5) temuan.push(['err', `Nilai kontrak ${rp(k.Nilai_Kontrak)} melebihi pagu RUP ${rp(ru.Pagu)}.`]);
+        }
+      }
       if (k.Status !== 'DRAF' && !bt.n && bt.lain) temuan.push(['info', `Belum ada SP2D yang ditautkan ke kontrak ini (${bt.lain} SP2D Sub Kegiatan tanpa kontrak). Bila ada yang merupakan pembayaran kontrak ini, tautkan agar pemeriksaan pembayaran akurat.`]);
       return { nilai, fisik, bulanFisik: fk.bulan, bayar, bayarPct, selisih: bayarPct - fisik, sisa: nilai - bayar, temuan, st };
     });
@@ -504,6 +527,7 @@ const Calc = {
    ===================================================================== */
 const Verif = {
   J: {
+    rup: { label: 'RUP', tb: 'rup', key: 'ID_RUP', icon: 'task' },
     paket: { label: 'Paket pengadaan', tb: 'pengadaan', key: 'ID_Paket', icon: 'gavel' },
     kontrak: { label: 'Kontrak', tb: 'kontrak', key: 'ID_Kontrak', icon: 'kontrak' },
     progres: { label: 'Progres fisik', tb: 'progresKontrak', key: 'ID', icon: 'trend' },
@@ -512,7 +536,7 @@ const Verif = {
     realisasi: { label: 'Realisasi bulanan', tb: 'realisasi', key: 'ID', icon: 'review' }
   },
   /** v1.6.0: paket, kontrak, progres memakai alur tiga tingkat */
-  tiga(j) { return j === 'paket' || j === 'kontrak' || j === 'progres'; },
+  tiga(j) { return j === 'paket' || j === 'kontrak' || j === 'progres' || j === 'rup'; },
   st(o) { return (o && o.Status_Verifikasi) || 'TERVERIFIKASI'; },
   /** Chip status (kosong bila sudah diverifikasi) */
   chip(o) { const s = Verif.st(o); return s === 'TERVERIFIKASI' ? '' : stChip(K.ST_VERIF, s); },
@@ -552,7 +576,8 @@ const Verif = {
   labelAjukan(sk) { const p = Verif.peran(sk); return p.pic ? 'Verifikasi' : p.ver ? 'Teruskan ke Kabid' : 'Ajukan ke Kasi'; },
   item(j, o) {
     const sk = Verif.sk(o), x = { j, o, sk, id: o[Verif.J[j].key], st: '', judul: '', sub: '', oleh: '', tgl: '', go: '' };
-    if (j === 'paket') Object.assign(x, { st: Verif.st(o), judul: o.Nama_Paket, sub: 'Pagu ' + rp(o.Pagu_Paket) + (num(o.Nilai_HPS) ? ' · HPS ' + rp(o.Nilai_HPS) : '') + ' · ' + (o.Metode || 'metode belum diisi'), oleh: o.Diajukan_Oleh || o.Oleh, tgl: o.Tgl_Diajukan || o.Diperbarui, go: '#/pengadaan?id=' + o.ID_Paket });
+    if (j === 'rup') Object.assign(x, { st: Verif.st(o), judul: (o.Kode_RUP ? o.Kode_RUP + ' · ' : '') + o.Nama_Paket, sub: (o.Jenis_RUP === 'SWAKELOLA' ? 'Swakelola tipe ' + (o.Tipe_Swakelola || '-') : 'Penyedia · ' + (o.Metode_Pemilihan || '-')) + ' · Pagu ' + rp(o.Pagu) + ' · Rek. ' + (o.Kode_Rekening || '-') + (o.Jenis_Perubahan && o.Jenis_Perubahan !== 'BARU' && o.Jenis_Perubahan !== 'KETERANGAN' ? ' · ' + (K.JP_RUP[o.Jenis_Perubahan] || [o.Jenis_Perubahan])[0] : ''), oleh: o.Diajukan_Oleh || o.Oleh, tgl: o.Tgl_Diajukan || o.Diperbarui, go: '#/rup?id=' + o.ID_RUP });
+    else if (j === 'paket') Object.assign(x, { st: Verif.st(o), judul: o.Nama_Paket, sub: 'Pagu ' + rp(o.Pagu_Paket) + (num(o.Nilai_HPS) ? ' · HPS ' + rp(o.Nilai_HPS) : '') + ' · ' + (o.Metode || 'metode belum diisi'), oleh: o.Diajukan_Oleh || o.Oleh, tgl: o.Tgl_Diajukan || o.Diperbarui, go: '#/pengadaan?id=' + o.ID_Paket });
     else if (j === 'kontrak') Object.assign(x, { st: Verif.st(o), judul: o.No_SPK || o.Uraian_Pekerjaan, sub: (o.Penyedia || '-') + ' · ' + rp(o.Nilai_Kontrak) + ' · ' + ((K.ST_KONTRAK[o.Status] || [o.Status])[0]), oleh: o.Diajukan_Oleh || o.Oleh, tgl: o.Tgl_Diajukan || o.Diperbarui, go: '#/kontrak?id=' + o.ID_Kontrak });
     else if (j === 'progres') { const k = Store.get('kontrak', o.ID_Kontrak) || {}; Object.assign(x, { st: Verif.st(o), judul: (k.No_SPK || 'Kontrak') + ' · ' + K.BULAN[o.Bulan - 1] + ' ' + pct(num(o.Fisik)), sub: (o.Uraian || '') + (o.Kendala ? ' · Kendala: ' + o.Kendala : ''), oleh: o.Diajukan_Oleh || o.Diinput_Oleh, tgl: o.Tgl_Diajukan || o.Tgl_Input, go: '#/kontrak?id=' + o.ID_Kontrak }); }
     else if (j === 'sp2d') Object.assign(x, { st: o.Status, judul: o.No_SP2D, sub: rp(o.Nilai_Total) + ' · ' + tgl(o.Tgl_SP2D) + ' · ' + Calc.sp2dLines(o.ID_SP2D).length + ' rekening', oleh: o.Diinput_Oleh, tgl: o.Tgl_Input, go: '#/realisasi?sk=' + o.ID_SubKeg + '&tab=sp2d' });
@@ -566,6 +591,7 @@ const Verif = {
   semua() {
     return Calc.memo('vf_semua', () => {
       const out = [];
+      (S.t.rup || []).forEach((o) => out.push(Verif.item('rup', o)));
       S.t.pengadaan.forEach((o) => out.push(Verif.item('paket', o)));
       S.t.kontrak.forEach((o) => out.push(Verif.item('kontrak', o)));
       S.t.progresKontrak.forEach((o) => out.push(Verif.item('progres', o)));
@@ -606,13 +632,13 @@ const Verif = {
     if (!o || String(o[Verif.J[j].key] || '').startsWith('tmp-')) return '';
     const x = Verif.item(j, o), st = x.st, ra = re ? ` data-vf-re="${esc(re)}"` : '', a = Verif.aksi(j, o);
     const tombol = (a ? `<button class="btn sm pri" data-vf="ok" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('check', 'sm')}${esc(a.ok)}</button>` + (a.no ? `<button class="btn sm danger" data-vf="no" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${esc(a.no)}</button>` : '') : '') +
-      ((st === 'DRAF' || st === 'DITOLAK') && bisaUbah && (j === 'paket' || j === 'kontrak') ? `<button class="btn sm gold" data-vf="aj" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('send', 'sm')}${esc(Verif.labelAjukan(x.sk))}</button>` : '');
+      ((st === 'DRAF' || st === 'DITOLAK') && bisaUbah && (j === 'paket' || j === 'kontrak' || j === 'rup') ? `<button class="btn sm gold" data-vf="aj" data-vf-j="${j}" data-vf-id="${esc(x.id)}"${ra}>${ic('send', 'sm')}${esc(Verif.labelAjukan(x.sk))}</button>` : '');
     const tone = st === 'TERVERIFIKASI' ? 'ok' : st === 'DITOLAK' || st === 'KEMBALI_KASI' ? 'err' : st === 'DIAJUKAN' ? 'warn' : 'info';
     return `<div class="note ${tone} mb-s" data-vf-banner="${j}">${ic(st === 'TERVERIFIKASI' ? 'check' : tone === 'err' ? 'warn' : 'info', 'sm')}<div style="flex:1"><b>${esc((K.ST_VERIF[st] || [st])[0])}</b> · ${Verif.teks(x)}${x.catatan ? `<div class="mt-s"><b>Catatan ${st === 'KEMBALI_KASI' ? 'PIC' : 'pemeriksa'}:</b> ${esc(x.catatan)}</div>` : ''}${tombol ? `<div class="row mt-s">${tombol}</div>` : ''}</div></div>`;
   },
   /** v1.6.0: tombol & keterangan formulir paket/kontrak menurut kedudukan pengguna (Staf → Kasi → Kabid) */
   formInfo(j, skx, stLama, catatan) {
-    const p = Verif.peran(skx), nama = j === 'paket' ? 'Paket' : 'Kontrak', ulang = stLama === 'TERVERIFIKASI' || stLama === 'DITERUSKAN';
+    const p = Verif.peran(skx), nama = j === 'paket' ? 'Paket' : j === 'rup' ? 'RUP' : 'Kontrak', ulang = stLama === 'TERVERIFIKASI' || stLama === 'DITERUSKAN';
     const r = { draf: !!skx && !p.pic && !ulang, lblDraf: stLama === 'DIAJUKAN' || stLama === 'KEMBALI_KASI' ? 'Simpan' : 'Simpan draf', info: '' };
     r.lblAju = p.pic ? 'Simpan ' + nama : p.ver ? (ulang ? 'Simpan & teruskan ulang ke Kabid' : 'Simpan & teruskan ke Kabid') : (ulang ? 'Simpan & ajukan ulang ke Kasi' : 'Simpan & ajukan ke Kasi');
     if (!skx) return r;
@@ -643,14 +669,14 @@ const Verif = {
     const aksi = j === 'sp2d' ? ['sp2d.verifikasi', { ID_SP2D: id, setuju, catatan }] : j === 'realisasi' ? ['realisasi.verifikasi', { ID: id, setuju, catatan }] : ['verifikasi.putus', { jenis: j, id, setuju, catatan }];
     await mutate(aksi[0], aksi[1], { table: cfg.tb, btn, okMsg: false, onOk: (d, r) => {
       if (j === 'sp2d' && typeof terapkanSp2d === 'function') terapkanSp2d(d, null);
-      else { (d.realisasi || []).forEach((row) => { if (row) Store.upsert('realisasi', row); }); (d.tindakLanjut || []).forEach((row) => Store.upsert('tindakLanjut', row)); }
+      else { (d.realisasi || []).forEach((row) => { if (row) Store.upsert('realisasi', row); }); (d.tindakLanjut || []).forEach((row) => Store.upsert('tindakLanjut', row)); if (d.paket) Store.upsert('pengadaan', d.paket); }
       if (j === 'dpa' || d.refresh) { S.ver = ''; Store.bump(); Sync.run({ force: true }); }
       toast(r.message || (setuju ? 'Diverifikasi.' : 'Dikembalikan.'), 'ok');
     } });
     if (o2.balik) o2.balik();
   },
   async ajukan(j, id, btn) {
-    await mutate('verifikasi.ajukan', { jenis: j, id }, { table: Verif.J[j].tb, btn, onOk: (d) => { (d.realisasi || []).forEach((row) => Store.upsert('realisasi', row)); } });
+    await mutate('verifikasi.ajukan', { jenis: j, id }, { table: Verif.J[j].tb, btn, onOk: (d) => { (d.realisasi || []).forEach((row) => Store.upsert('realisasi', row)); if (d.paket) Store.upsert('pengadaan', d.paket); } });
   },
   /** Buka lagi dialog asal ("kontrak:ID") setelah verifikasi dari dalam dialog */
   buka(re) { const i = re.indexOf(':'), kind = re.slice(0, i), id = re.slice(i + 1); if (kind === 'kontrak' && Store.get('kontrak', id)) Pages.detailKontrak(id); }
@@ -961,11 +987,12 @@ async function exportXlsx(filename, sheets) {
    tampil sebagai jejak di atas tiap halaman alur, dan dibaca halaman lain sebagai pilihan bawaan.
    ===================================================================== */
 const Alur = {
-  TAHAP: [['perencanaan', 'Perencanaan'], ['pengadaan', 'Pengadaan'], ['kontrak', 'Kontrak'], ['realisasi', 'Realisasi'], ['evaluasi', 'Evaluasi'], ['checklist', 'Kesiapan Audit']],
+  TAHAP: [['perencanaan', 'Perencanaan'], ['rup', 'RUP'], ['pengadaan', 'Pengadaan'], ['kontrak', 'Kontrak'], ['realisasi', 'Realisasi'], ['evaluasi', 'Evaluasi'], ['checklist', 'Kesiapan Audit']],
   key() { return 'sp_alur_' + (S.me ? norm(S.me.email) : 'x') + '_' + S.tahun; },
   get() {
-    const s = Object.assign({ sk: '', rek: '', paket: '', kontrak: '', bulan: 0 }, LS.get(this.key(), {}) || {});
-    if (s.sk && !Store.get('subkeg', s.sk)) { s.sk = ''; s.rek = ''; s.paket = ''; s.kontrak = ''; }
+    const s = Object.assign({ sk: '', rek: '', rup: '', paket: '', kontrak: '', bulan: 0 }, LS.get(this.key(), {}) || {});
+    if (s.sk && !Store.get('subkeg', s.sk)) { s.sk = ''; s.rek = ''; s.rup = ''; s.paket = ''; s.kontrak = ''; }
+    if (s.rup && !Store.get('rup', s.rup)) s.rup = '';
     if (s.paket && !Store.get('pengadaan', s.paket)) s.paket = '';
     if (s.kontrak && !Store.get('kontrak', s.kontrak)) s.kontrak = '';
     s.bulan = Number(s.bulan) || 0;
@@ -974,7 +1001,7 @@ const Alur = {
   /** Ubah pilihan; Sub Kegiatan lain → rekening/paket/kontrak dikosongkan dulu */
   set(o) {
     const s = this.get();
-    if (o.sk !== undefined && o.sk !== s.sk) { s.rek = ''; s.paket = ''; s.kontrak = ''; }
+    if (o.sk !== undefined && o.sk !== s.sk) { s.rek = ''; s.rup = ''; s.paket = ''; s.kontrak = ''; }
     Object.keys(o).forEach((k) => { if (o[k] !== undefined && o[k] !== null) s[k] = o[k]; });
     LS.set(this.key(), s);
     return s;
@@ -985,16 +1012,24 @@ const Alur = {
     if (!k) return;
     const p = k.ID_Paket ? Store.get('pengadaan', k.ID_Paket) : null, s = this.get();
     this.set({ sk: k.ID_SubKeg });
-    this.set({ kontrak: k.ID_Kontrak, paket: k.ID_Paket || '', rek: (s.sk === k.ID_SubKeg && s.rek) || Calc.rekPaket(p) });
+    this.set({ kontrak: k.ID_Kontrak, paket: k.ID_Paket || '', rup: (p && p.ID_RUP) || '', rek: (s.sk === k.ID_SubKeg && s.rek) || Calc.rekPaket(p) });
   },
   pilihPaket(p) {
     if (!p) return;
     this.set({ sk: p.ID_SubKeg });
-    this.set({ paket: p.ID_Paket, kontrak: p.ID_Kontrak || '', rek: Calc.rekPaket(p) });
+    this.set({ paket: p.ID_Paket, kontrak: p.ID_Kontrak || '', rup: p.ID_RUP || '', rek: Calc.rekPaket(p) });
+  },
+  /** v1.7.0: pilih RUP beserta Sub Kegiatan, rekening, dan paketnya */
+  pilihRup(r) {
+    if (!r) return;
+    const p = S.t.pengadaan.find((x) => x.ID_RUP === r.ID_RUP);
+    this.set({ sk: r.ID_SubKeg });
+    this.set({ rup: r.ID_RUP, rek: r.Kode_Rekening || '', paket: p ? p.ID_Paket : '', kontrak: p && p.ID_Kontrak ? p.ID_Kontrak : '' });
   },
   href(id) {
     const s = this.get();
     if (id === 'perencanaan') return s.sk ? '#/perencanaan?sk=' + encodeURIComponent(s.sk) : '#/perencanaan';
+    if (id === 'rup') return s.rup ? '#/rup?id=' + encodeURIComponent(s.rup) : '#/rup';
     if (id === 'pengadaan') return s.paket ? '#/pengadaan?id=' + encodeURIComponent(s.paket) : '#/pengadaan';
     if (id === 'kontrak') return s.kontrak ? '#/kontrak?id=' + encodeURIComponent(s.kontrak) : '#/kontrak';
     if (id === 'realisasi') return s.sk ? '#/realisasi?sk=' + encodeURIComponent(s.sk) : '#/realisasi';
@@ -1011,6 +1046,8 @@ const Alur = {
     const jejak = [];
     if (sk) jejak.push(c('Sub Kegiatan', sk.Kode_SubKeg, this.href('perencanaan'), sk.Kode_SubKeg + ' ' + sk.Nama_SubKegiatan));
     if (rek) jejak.push(c('Rekening', rek.Kode_Rekening, '#/realisasi?sk=' + encodeURIComponent(sk.ID_SubKeg) + '&tab=sp2d', rek.Kode_Rekening + ' ' + (rek.Uraian || '')));
+    const ru = s.rup ? Store.get('rup', s.rup) : null;
+    if (ru) jejak.push(c('RUP', ru.Kode_RUP || (ru.Nama_Paket.length > 24 ? ru.Nama_Paket.slice(0, 22) + '…' : ru.Nama_Paket), this.href('rup'), (ru.Kode_RUP ? ru.Kode_RUP + ' ' : '') + ru.Nama_Paket));
     if (p) jejak.push(c('Paket', p.Nama_Paket.length > 34 ? p.Nama_Paket.slice(0, 32) + '…' : p.Nama_Paket, this.href('pengadaan'), p.Nama_Paket));
     if (k) jejak.push(c('Kontrak', k.No_SPK || k.Uraian_Pekerjaan || k.ID_Kontrak, this.href('kontrak'), (k.No_SPK || '') + ' ' + (k.Uraian_Pekerjaan || '')));
     if (s.bulan) jejak.push(c('Bulan', K.BULAN[s.bulan - 1], this.href('realisasi')));
