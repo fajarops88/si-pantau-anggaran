@@ -4,9 +4,12 @@
    router hash, kalkulasi realisasi, grafik SVG, ekspor, utilitas UI.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 /** Riwayat versi frontend (terbaru di atas) — tampil di menu Profil → Riwayat Versi */
 const FE_RIWAYAT = [
+  { versi: '1.7.1', tanggal: '2026-12-02', catatan: ['Data contoh lengkap: tombol Isi data contoh (Pengaturan → Status Sistem) kini memuat 18 RUP (termasuk Swakelola tipe 3–4, Pra DIPA, dua RUP pada satu kode rekening), 14 paket, 6 kontrak, dan RKA Final berstatus RKA sebagai acuan pagu RUP.',
+    'Data contoh memperlihatkan semua status verifikasi: Diajukan, Diteruskan ke PIC, Diverifikasi, Diverifikasi langsung PIC, Dikembalikan ke Staf, dan Dikembalikan ke Kasi — pada RUP, paket, kontrak, dan progres kontrak.',
+    'PPK dan Pejabat Pengadaan contoh diisi di Pengaturan bila masih kosong, dan dikosongkan lagi saat data contoh dihapus. Tampilan tidak berubah.'] },
   { versi: '1.7.0', tanggal: '2026-12-02', catatan: ['Menu baru Rencana Umum Pengadaan (RUP) di antara Perencanaan dan Pengadaan, mengikuti format isian SIRUP: RUP Penyedia (jenis pengadaan, metode pemilihan, PDN, usaha kecil/koperasi, pengadaan berkelanjutan, Pra DIPA/DPA, jadwal pemanfaatan, kontrak, dan pemilihan) dan RUP Swakelola (tipe 1 = satuan kerja sendiri, tipe 2–4 = penyelenggara lain, jadwal pelaksanaan).',
     'Alur menjadi Perencanaan (RKA Final → DPA Murni/Pergeseran/Perubahan) → RUP → Pengadaan → Kontrak → Realisasi → Evaluasi → Kesiapan Audit. RUP dicatat per kode rekening (satu rekening boleh beberapa RUP); total pagu RUP per rekening tidak boleh melebihi pagu RKA Final/DPA yang berlaku.',
     'RUP diisi Staf dan diverifikasi tiga tingkat seperti paket (Kasi → Kabid). Paket pengadaan dibuat dari RUP terverifikasi (tombol Buat Paket dari RUP); nama, rekening, pagu, Kode RUP, jenis, dan metode paket mengikuti RUP dan ikut berubah saat perubahan RUP diverifikasi.',
