@@ -729,7 +729,7 @@ function terapkanSp2d(d, idSp, hapus) {
   (d.rincian || []).forEach((l) => Store.upsert('sp2dRincian', l));
   (d.realisasi || []).forEach((r) => { if (r) Store.upsert('realisasi', r); });
   (d.tindakLanjut || []).forEach((r) => Store.upsert('tindakLanjut', r));
-  Store.bump(); Store.saveSoon(); S.ver = '';
+  Store.bump(); S.ver = ''; Store.basi('sp2d', 'sp2dRincian', 'realisasi', 'tindakLanjut', 'paguRek'); Store.saveSoon();   // v1.8.0: tabel terkait diambil ulang
 }
 const rekLabel = (r) => r.Kode_Rekening + ' — ' + DpaPilih.pot(r.Uraian, 70);
 /** Formulir SP2D: kepala + rincian per kode rekening. prefill = { No_SP2D, Tgl_SP2D, nilai, Uraian, dariLama, ID_Kontrak, kode } (v1.4.0: kontrak & rekening dari alur; tanggal tetap diisi sendiri) */
@@ -1945,7 +1945,7 @@ Pages.add({
       if (t.dataset.act === 'out') { if (await confirmBox('Keluar dari aplikasi di perangkat ini?', { ok: 'Keluar' })) Auth.logout(); }
       if (t.dataset.act === 'outAll') { if (!(await confirmBox('Semua sesi akun ini (di semua perangkat) akan diakhiri. Lanjutkan?', { danger: true, ok: 'Keluar semua' }))) return; const r = await api('auth.logoutSemua', {}); if (r.success) Auth.logout('Semua sesi telah diakhiri.'); else toast(r.message, 'err'); }
       if (t.dataset.act === 'ver') Versi.tampil();
-      if (t.dataset.act === 'resync') { const r = await Sync.run({ force: true, loud: true }); if (r.success) toast('Data disinkron ulang.', 'ok'); }
+      if (t.dataset.act === 'resync') { const r = await Sync.run({ force: true, penuh: true, loud: true }); if (r.success) toast('Data disinkron ulang.', 'ok'); }
     };
   },
   gantiSandi(wajib) {

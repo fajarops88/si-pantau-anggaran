@@ -4,9 +4,12 @@
    router hash, kalkulasi realisasi, grafik SVG, ekspor, utilitas UI.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8.0';
 /** Riwayat versi frontend (terbaru di atas) — tampil di menu Profil → Riwayat Versi */
 const FE_RIWAYAT = [
+  { versi: '1.8.0', tanggal: '2026-12-04', catatan: ['Lebih cepat: setelah orang lain menyimpan, aplikasi hanya mengunduh tabel yang berubah, bukan seluruh data setahun.',
+    'Masuk (login) langsung menampilkan dasbor dalam satu panggilan ke server.',
+    'Data di perangkat disimpan lebih ringkas (±40% lebih kecil), sehingga muat ulang (F5) tetap instan walau data bertambah banyak. Tombol Sinkron ulang penuh di Profil & Keamanan tetap mengunduh semua data. Tampilan tidak berubah.'] },
   { versi: '1.7.1', tanggal: '2026-12-02', catatan: ['Data contoh lengkap: tombol Isi data contoh (Pengaturan → Status Sistem) kini memuat 18 RUP (termasuk Swakelola tipe 3–4, Pra DIPA, dua RUP pada satu kode rekening), 14 paket, 6 kontrak, dan RKA Final berstatus RKA sebagai acuan pagu RUP.',
     'Data contoh memperlihatkan semua status verifikasi: Diajukan, Diteruskan ke PIC, Diverifikasi, Diverifikasi langsung PIC, Dikembalikan ke Staf, dan Dikembalikan ke Kasi — pada RUP, paket, kontrak, dan progres kontrak.',
     'PPK dan Pejabat Pengadaan contoh diisi di Pengaturan bila masih kosong, dan dikosongkan lagi saat data contoh dihapus. Tampilan tidak berubah.'] },
@@ -220,7 +223,7 @@ function warmUpServer(scope) {
 /* =====================================================================
    STORE — data lokal + indeks turunan
    ===================================================================== */
-const S = { ver: '', tahun: 0, me: null, settings: {}, t: {}, at: 0, rev: 0 };
+const S = { ver: '', vt: {}, tahun: 0, me: null, settings: {}, t: {}, at: 0, rev: 0 };   // v1.8.0: vt = versi per tabel (sinkron delta)
 const TABLES = Object.keys(K.KEYS);
 TABLES.forEach((n) => { S.t[n] = []; });
 
@@ -231,22 +234,37 @@ const Store = {
     const h = tb.h; return (tb.r || []).map((row) => { const o = {}; h.forEach((k, i) => { o[k] = row[i]; }); return Store.normRow(o); });
   },
   normRow(o) { K.NUM.forEach((k) => { if (k in o && o[k] !== '' && o[k] != null) o[k] = num(o[k]); }); return o; },
+  /** v1.8.0: b.delta = hanya tabel yang berubah yang dikirim server; tabel lain tetap. */
   ingest(b) {
     S.ver = b.ver; S.tahun = Number(b.tahun) || S.tahun; S.me = Object.assign({}, b.me); S.settings = b.settings || {}; S.versi = b.versi || null;
-    TABLES.forEach((n) => { S.t[n] = Store.fromHR((b.tables || {})[n]); });
+    const tb = b.tables || {};
+    TABLES.forEach((n) => { if (!b.delta || tb[n]) S.t[n] = Store.fromHR(tb[n]); });
+    S.vt = b.vt || {};
     S.at = Date.now(); Store.bump(); Store.save();
   },
+  /** Tandai tabel perlu diambil ulang pada sinkron berikutnya (isi lokal mungkin berbeda dengan server). */
+  basi(...nama) { nama.forEach((n) => { delete S.vt[n]; }); },
+  /** v1.8.0: simpan ringkas {h, r} (nama kolom tidak diulang per baris) → muat ±2× lebih banyak data sebelum kuota penuh. */
+  keHR(rows) {
+    const h = [], ada = {};
+    rows.forEach((o) => { for (const k in o) if (!ada[k]) { ada[k] = 1; h.push(k); } });
+    return { h, r: rows.map((o) => h.map((k) => (k in o ? o[k] : null))) };
+  },
   save() {
-    const tables = {}; TABLES.forEach((n) => { tables[n] = S.t[n]; });
-    if (!LS.set(Store.key(), { ver: S.ver, tahun: S.tahun, me: S.me, settings: S.settings, versi: S.versi, tables, at: S.at, v: APP_VERSION })) {
+    const tables = {}; TABLES.forEach((n) => { tables[n] = Store.keHR(S.t[n]); });
+    if (!LS.set(Store.key(), { ver: S.ver, vt: S.vt, tahun: S.tahun, me: S.me, settings: S.settings, versi: S.versi, tables, at: S.at, v: APP_VERSION })) {
       LS.del(Store.key()); // kuota penuh → jangan simpan setengah
     }
   },
   saveSoon: debounce(() => Store.save(), 400),
   load() {
     const d = LS.get(Store.key(), null); if (!d || d.v !== APP_VERSION || !d.tables) return false;
-    S.ver = d.ver; S.tahun = d.tahun; S.me = d.me; S.settings = d.settings || {}; S.versi = d.versi || null; S.at = d.at || 0;
-    TABLES.forEach((n) => { S.t[n] = (d.tables[n] || []).map(Store.normRow); });
+    S.ver = d.ver; S.vt = d.vt || {}; S.tahun = d.tahun; S.me = d.me; S.settings = d.settings || {}; S.versi = d.versi || null; S.at = d.at || 0;
+    TABLES.forEach((n) => {
+      const tb = d.tables[n];
+      S.t[n] = !tb ? [] : Array.isArray(tb) ? tb.map(Store.normRow)
+        : (tb.r || []).map((row) => { const o = {}; tb.h.forEach((k, i) => { if (row[i] !== null) o[k] = row[i]; }); return Store.normRow(o); });
+    });
     Store.bump(); return true;
   },
   bump() { S.rev++; Calc._memo = {}; },
@@ -673,7 +691,7 @@ const Verif = {
     await mutate(aksi[0], aksi[1], { table: cfg.tb, btn, okMsg: false, onOk: (d, r) => {
       if (j === 'sp2d' && typeof terapkanSp2d === 'function') terapkanSp2d(d, null);
       else { (d.realisasi || []).forEach((row) => { if (row) Store.upsert('realisasi', row); }); (d.tindakLanjut || []).forEach((row) => Store.upsert('tindakLanjut', row)); if (d.paket) Store.upsert('pengadaan', d.paket); }
-      if (j === 'dpa' || d.refresh) { S.ver = ''; Store.bump(); Sync.run({ force: true }); }
+      if (j === 'dpa' || d.refresh) { S.ver = ''; S.vt = {}; Store.bump(); Sync.run({ force: true }); }
       toast(r.message || (setuju ? 'Diverifikasi.' : 'Dikembalikan.'), 'ok');
     } });
     if (o2.balik) o2.balik();
@@ -712,9 +730,16 @@ const Auth = {
   set(token, me) { this.token = token; this.me = me; LS.set('sp_sesi', { token, me }); },
   clear() { this.token = ''; LS.del('sp_sesi'); },
   async login(email, password) {
-    const r = await api('auth.login', { email: String(email).trim().toLowerCase(), password });
-    if (r.success) { this.set(r.data.token, r.data.me); }
+    const r = await api('auth.login', { email: String(email).trim().toLowerCase(), password, _boot: this.bootMinta() });
+    if (r.success) { this.set(r.data.token, r.data.me); this.terimaBoot(r.data); }
     return r;
+  },
+  /** v1.8.0: login + data awal dalam satu panggilan (server lama mengabaikan _boot → data dimuat lewat boot biasa). */
+  bootMinta() { return { tahun: S.tahun || undefined }; },
+  terimaBoot(d) {
+    if (!d || !d.boot || !d.boot.tables) return;
+    Store.ingest(d.boot);
+    if (d.boot.me) { this.me = d.boot.me; LS.set('sp_sesi', { token: this.token, me: d.boot.me }); }
   },
   cfg: null,
   /** Konfigurasi login publik (Client ID Google) — disimpan lokal agar halaman masuk instan */
@@ -726,19 +751,19 @@ const Auth = {
     return this.cfg || c || {};
   },
   async google(idToken) {
-    const r = await api('auth.google', { idToken });
-    if (r.success) this.set(r.data.token, r.data.me);
+    const r = await api('auth.google', { idToken, _boot: this.bootMinta() });
+    if (r.success) { this.set(r.data.token, r.data.me); this.terimaBoot(r.data); }
     return r;
   },
   async darurat(username, password) {
-    const r = await api('auth.darurat', { username, password });
-    if (r.success) this.set(r.data.token, r.data.me);
+    const r = await api('auth.darurat', { username, password, _boot: this.bootMinta() });
+    if (r.success) { this.set(r.data.token, r.data.me); this.terimaBoot(r.data); }
     return r;
   },
   logout(msg) {
     try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch (e) {}
     const key = Store.key(); this.clear(); this.me = null; S.me = null; LS.del(key);
-    TABLES.forEach((n) => { S.t[n] = []; }); S.ver = '';
+    TABLES.forEach((n) => { S.t[n] = []; }); S.ver = ''; S.vt = {};
     App.showLogin(msg);
   },
   expired(msg) { toast(msg || 'Sesi berakhir. Silakan masuk kembali.', 'warn'); this.logout(); }
@@ -754,11 +779,14 @@ const Sync = {
     if (this.running) return this.running;
     this.running = (async () => {
       this.ui('sync');
-      const r = await api('boot', { ver: opts.force ? '' : S.ver, tahun: S.tahun || undefined }, { quiet: !opts.loud });
+      // v1.8.0: kirim versi per tabel → server hanya mengirim tabel yang berubah. penuh = unduh semua (tombol Sinkron ulang).
+      const ep = _writeEpoch;
+      const r = await api('boot', { ver: opts.force ? '' : S.ver, vt: opts.penuh ? undefined : S.vt, tahun: S.tahun || undefined }, { quiet: !opts.loud });
       if (r.success) {
-        if (r.data && r.data.same) { S.at = Date.now(); this.ui('ok'); }
+        if (r.data && r.data.same) { S.at = Date.now(); if (r.data.vt) { S.vt = r.data.vt; Store.saveSoon(); } this.ui('ok'); }
         else if (r.data) { Store.ingest(r.data); if (r.data.me) { Auth.me = r.data.me; LS.set('sp_sesi', { token: Auth.token, me: r.data.me }); } this.ui('ok'); App.dataChanged(); }
       } else this.ui(r.network ? 'off' : 'err', r.message);
+      if (r.success && ep !== _writeEpoch) this.soon();   // ada simpan selama sinkron berjalan → cocokkan lagi sebentar lagi
       return r;
     })();
     try { return await this.running; } finally { this.running = null; }
@@ -800,7 +828,7 @@ async function mutate(action, data, o) {
     if (o.table && d.row) Store.upsert(o.table, d.row, tempId);
     if (o.table && d.rows) d.rows.forEach((row) => Store.upsert(o.table, row));
     // Versi lokal ikut maju hanya bila tidak ada tulisan pengguna lain di antaranya (verPrev cocok)
-    if (r.ver && r.verPrev && r.verPrev === S.ver) { S.ver = r.ver; Store.saveSoon(); }
+    if (r.ver && r.verPrev && r.verPrev === S.ver) { S.ver = r.ver; if (r.vt) S.vt = r.vt; Store.saveSoon(); }
     if (o.onOk) o.onOk(d, r);
     if (o.okMsg !== false) toast(o.okMsg || r.message || 'Tersimpan.', 'ok');
     App.refresh(); Sync.soon();
@@ -1152,7 +1180,8 @@ const App = {
     if (this._masuk && S.me) { this.render(); return; }
     this._masuk = true;
     const hadLocal = Store.load();
-    if (hadLocal) { S.me = Object.assign({}, S.me, Auth.me || {}); this.chrome(); this.render(); Sync.ui('ok'); Sync.run(); }
+    // v1.8.0: data yang baru ikut terkirim bersama login tidak perlu disinkron lagi
+    if (hadLocal) { S.me = Object.assign({}, S.me, Auth.me || {}); this.chrome(); this.render(); Sync.ui('ok'); if (Date.now() - S.at > 5000) Sync.run(); }
     else {
       S.me = Auth.me; $('#view').innerHTML = skeletonPage(); this.chrome();
       const r = await Sync.run({ force: true, loud: true });
